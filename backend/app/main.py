@@ -104,12 +104,24 @@ def get_prediction(prediction_id: str, request: Request):
 
 
 # serve the built React app (npm run build) from the same server
-if FRONTEND.exists():
+if (FRONTEND / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
     if (FRONTEND / "fonts").exists():
         app.mount("/fonts", StaticFiles(directory=FRONTEND / "fonts"), name="fonts")
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        f = FRONTEND / path
-        return FileResponse(f if path and f.is_file() else FRONTEND / "index.html")
+        if path.startswith("api/"):   # unknown API paths stay JSON 404s instead of returning the web page
+            raise HTTPException(status_code=404, detail="Not found.")
+        f = (FRONTEND / path).resolve()
+        inside = f.is_relative_to(FRONTEND.resolve())
+        return FileResponse(f if path and inside and f.is_file() else FRONTEND / "index.html")
+else:
+    @app.get("/", include_in_schema=False)
+    def frontend_missing():
+        # Without this the home page is a bare 404, which looks like the whole service is broken.
+        return JSONResponse(status_code=503, content={
+            "code": "frontend_not_built",
+            "message": "The API is running, but frontend/dist is missing. Commit frontend/dist or build it with "
+                       "'cd frontend && npm ci && npm run build'. API docs are at /docs.",
+        })
