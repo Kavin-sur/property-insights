@@ -1,0 +1,8 @@
+backend/data/processed/
+backend/data/app.sqlite3
+backend/artifacts/
+__pycache__/
+.pytest_cache/
+frontend/node_modules/
+backend/.venv/
+.venv/

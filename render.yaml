@@ -1,0 +1,10 @@
+# Render Blueprint: deploys the prototype as one free web service.
+# The build downloads nothing extra: it installs packages, prepares the bundled data and trains the model.
+services:
+  - type: web
+    name: property-insights
+    runtime: python
+    plan: free
+    buildCommand: cd backend && pip install -r requirements.txt && python pipeline/prepare_data.py && python pipeline/train.py && python pipeline/train_outlook.py
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health

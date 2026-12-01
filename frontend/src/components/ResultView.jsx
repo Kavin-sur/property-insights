@@ -1,0 +1,124 @@
+import { Timeline, FactorBars, LockIcon } from './ui'
+import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
+
+const BASE = { color: 'var(--iris)', band: 'var(--iris-soft)' }
+const ALT = { color: 'var(--alt)', band: 'var(--alt-soft)' }
+
+export const seriesFor = (future) =>
+  future.map((s, i) => ({ name: s.scenario_name, ...(i === 0 ? BASE : ALT), points: s.horizons.filter((h) => h.available) }))
+
+export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onOutlook, onUpgrade }) {
+  const today = result.estimated_price
+  const base = result.future[0]
+  const h = base.horizons.find((x) => x.years === horizon) || base.horizons[0]
+  const change = h.predicted_price - today
+  const u = result.inputs_used
+  const ob = result.model.outlook.backtest
+  const premium = plan === 'premium'
+
+  return (
+    <>
+      <section className="hero-sun">
+        <div>
+          <h1 className="addr">{titleCase(u.address)}{u.postal_code ? `, Singapore ${u.postal_code}` : ''}</h1>
+          <p className="spec">{flatLabel(u.flat_type)}, {u.floor_area_sqm} sqm, storey {storeyLabel(u.storey_range)}, {u.flat_model}, {Math.floor(u.remaining_lease_years)} years of lease left</p>
+
+          <p className="plab">Predicted price in {h.years} {h.years === 1 ? 'year' : 'years'} ({h.target}), baseline outlook</p>
+          <p className="serif bigprice" aria-live="polite">{sgd(h.predicted_price)}</p>
+          <p className="change" style={{ margin: 0 }}>
+            <b>{change >= 0 ? '+' : '−'}{sgd(Math.abs(change))}</b> ({change >= 0 ? '+' : '−'}{Math.abs((change / today) * 100).toFixed(1)}%) compared with today’s {sgd(today)}
+          </p>
+          <p className="small" style={{ margin: '4px 0 0' }}>90% range {sgd(h.lower_bound)} to {sgd(h.upper_bound)}</p>
+
+          <div className="field" style={{ margin: '22px 0 0' }}>
+            <span className="lab" id="hz-lab" style={{ color: '#2b2b28' }}>Show the prediction for</span>
+            <div className="seg" role="group" aria-labelledby="hz-lab" style={{ background: 'rgba(255,255,255,.55)' }}>
+              {[1, 3, 5, 10].map((y) => {
+                const ok = base.horizons.some((x) => x.years === y && x.available)
+                return (
+                  <button key={y} type="button" aria-pressed={h.years === y} disabled={!ok} onClick={() => setHorizon(y)}
+                    title={ok ? undefined : 'The 10-year prediction is part of Premium'}>
+                    {y} {y === 1 ? 'year' : 'years'}{!ok && <> <LockIcon /></>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="acts">
+            <button className="pill dark" onClick={onOutlook}>Compare economic scenarios</button>
+            <button className="pill line" onClick={onEdit}>Change the details</button>
+          </div>
+        </div>
+
+        <div>
+          <div className="key" aria-hidden="true">
+            <span><i className="dk" /> Today</span><span><i className="ln" /> Baseline prediction</span><span><i className="sq" /> 90% range</span>
+          </div>
+          <Timeline today={today} series={seriesFor([base])} lockedTen={!premium} onUnlock={onUpgrade} />
+          <div className="hz">
+            {[1, 3, 5, 10].map((y) => base.horizons.find((x) => x.years === y) || { years: y, available: false }).map((x) => (
+              <div key={x.years}>
+                <span className="small">{x.years} {x.years === 1 ? 'year' : 'years'}</span>
+                {x.available ? (
+                  <>
+                    <b>{sgdK(x.predicted_price)}</b>
+                    <span className="rng">{sgdK(x.lower_bound)}–{sgdK(x.upper_bound)}</span>
+                  </>
+                ) : (
+                  <><b style={{ color: 'rgba(0,0,0,.3)' }}>S$—</b><button className="lock unlock" onClick={onUpgrade}><LockIcon /> Premium</button></>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="cols3">
+        <section>
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--iris)' }} />What changes it by year {h.years}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Two things move the price from today: the market under the baseline outlook ({h.market_change_pct >= 0 ? '+' : ''}{h.market_change_pct}%) and the shorter lease ({Math.floor(h.remaining_lease_years)} years left by then).
+          </p>
+          <FactorBars items={h.breakdown} details={false} />
+          {!premium && (
+            <p className="small" style={{ marginTop: 14 }}>
+              Premium splits the market change into GDP, interest rates, inflation, population, supply and cooling measures.{' '}
+              <button className="lock" style={{ border: 0, cursor: 'pointer' }} onClick={onUpgrade}><LockIcon /> Try Premium</button>
+            </p>
+          )}
+        </section>
+
+        <section>
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--sun)', outline: '1.5px solid #000' }} />What sets today’s price</h2>
+          <div className="kv"><b>{sgd(today)}</b><span>Today’s estimate at the {result.market_level.label} market level. 90% range {sgd(result.lower_bound)} to {sgd(result.upper_bound)}.</span></div>
+          <p className="muted" style={{ marginTop: 0 }}>Starting from the average flat ({sgdK(result.baseline_price)}), these features move the estimate most:</p>
+          <FactorBars items={result.factors.slice(0, 6)} />
+        </section>
+
+        <section>
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--coral)' }} />How reliable this is</h2>
+          <div className="kv"><b>±{Math.round(result.model.metrics.mape * 1000) / 10}%</b><span>typical error of today’s estimate on {result.model.metrics.test_sales.toLocaleString()} recent sales it had not seen</span></div>
+          <div className="kv"><b>±{ob[String(h.years)]?.mean_abs_error_pct ?? ob['5'].mean_abs_error_pct}%</b><span>typical error of the market outlook over {h.years} {h.years === 1 ? 'year' : 'years'}, tested on past years. A flat “no change” guess was {ob[String(h.years)]?.naive_mean_abs_error_pct}%, so treat the range as the main message.</span></div>
+          <table className="tbl" style={{ marginTop: 6 }}>
+            <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Recent sales in this block</caption>
+            <thead><tr><th>Month</th><th>Storey</th><th className="r">Price</th></tr></thead>
+            <tbody>
+              {result.comparables.slice(0, 4).map((c, i) => (
+                <tr key={i}><td>{c.month}</td><td>{storeyLabel(c.storey_range)}</td><td className="r">{sgd(c.resale_price)}</td></tr>
+              ))}
+              {!result.comparables.length && <tr><td colSpan="3" className="muted">No matching sales on record.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <div className="limits">
+        <ul className="fine">
+          {result.limitations.map((l) => <li key={l}>{l}</li>)}
+          {u.warnings.map((w) => <li key={w}>{w}</li>)}
+        </ul>
+      </div>
+    </>
+  )
+}

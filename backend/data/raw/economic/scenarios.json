@@ -1,0 +1,78 @@
+{
+  "_note": "Economic scenarios for the prototype. Each path gives one value per year for the next 10 years, starting with the quarter after the latest HDB Resale Price Index. These are the project team's illustrative assumptions, not official forecasts. In the full system an admin maintains them (ECONOMIC_SCENARIO and SCENARIO_ASSUMPTION, Section 9.2).",
+  "version": "2026-12-v1",
+  "scenarios": [
+    {
+      "code": "baseline",
+      "name": "Baseline",
+      "is_baseline": true,
+      "description": "Steady growth close to recent trends: real GDP growth about 2.5% a year, inflation near 2%, interest rates around 2%, about 19,000 new HDB flats a year and no new cooling measures.",
+      "gdp":    [2.0, 2.5, 2.5, 2.5, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1],
+      "cpi":    [1.0, 1.5, 1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "pop":    [1.2, 1.0, 1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8],
+      "rate":   [1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "supply": [19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000],
+      "cooling_quarters": []
+    },
+    {
+      "code": "higher_rates",
+      "name": "Higher interest rates",
+      "is_baseline": false,
+      "description": "Interest rates rise to about 4% for two years and settle near 3%. Growth is slightly weaker in the first two years.",
+      "gdp":    [1.6, 2.1, 2.5, 2.5, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1],
+      "cpi":    [1.0, 1.5, 1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "pop":    [1.2, 1.0, 1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8],
+      "rate":   [3.8, 3.8, 3.2, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0],
+      "supply": [19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000],
+      "cooling_quarters": []
+    },
+    {
+      "code": "slowdown",
+      "name": "Economic slowdown",
+      "is_baseline": false,
+      "description": "A one-year recession followed by a slow recovery: GDP falls 1% in year one, inflation and population growth slow, and interest rates are cut.",
+      "gdp":    [-1.0, 0.8, 2.0, 2.5, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1],
+      "cpi":    [0.3, 0.8, 1.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "pop":    [0.4, 0.6, 0.8, 0.9, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8],
+      "rate":   [0.8, 1.0, 1.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "supply": [19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000],
+      "cooling_quarters": []
+    },
+    {
+      "code": "strong_growth",
+      "name": "Stronger growth",
+      "is_baseline": false,
+      "description": "Growth about one point above the baseline, with slightly higher inflation, faster population growth and somewhat higher interest rates.",
+      "gdp":    [3.5, 3.5, 3.5, 3.3, 3.2, 3.0, 3.0, 2.8, 2.8, 2.6],
+      "cpi":    [1.8, 2.2, 2.5, 2.5, 2.3, 2.2, 2.2, 2.1, 2.0, 2.0],
+      "pop":    [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 1.0, 1.0, 1.0],
+      "rate":   [2.3, 2.6, 2.6, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+      "supply": [19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000],
+      "cooling_quarters": []
+    },
+    {
+      "code": "tighter_cooling",
+      "name": "Tighter cooling measures",
+      "is_baseline": false,
+      "description": "Two new rounds of cooling measures in the next 18 months, such as a lower loan limit for HDB loans and higher stamp duties. The economy follows the baseline.",
+      "gdp":    [2.0, 2.5, 2.5, 2.5, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1],
+      "cpi":    [1.0, 1.5, 1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "pop":    [1.2, 1.0, 1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8],
+      "rate":   [1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "supply": [19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000, 19000],
+      "cooling_quarters": [1, 5]
+    },
+    {
+      "code": "more_supply",
+      "name": "More housing supply",
+      "is_baseline": false,
+      "description": "About 8,000 more HDB flats completed each year than the baseline, for the next six years.",
+      "gdp":    [2.0, 2.5, 2.5, 2.5, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1],
+      "cpi":    [1.0, 1.5, 1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "pop":    [1.2, 1.0, 1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8],
+      "rate":   [1.8, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+      "supply": [27000, 27000, 27000, 27000, 27000, 27000, 21000, 19000, 19000, 19000],
+      "cooling_quarters": []
+    }
+  ]
+}
