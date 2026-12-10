@@ -14,7 +14,7 @@ export default function Footer({ today }) {
             GitHub
           </a>
         </div>
-        <nav aria-label="Product"><p>Product</p><a href="#/predict">Predict a flat</a><a href="#/outlook">Future outlook</a><a href="/docs">API reference</a></nav>
+        <nav aria-label="Product"><p>Product</p><a href="#/predict">Predict a flat</a><a href="#/outlook">Future outlook</a></nav>
         <nav aria-label="Method"><p>Method</p><a href="#/notes/testing">How predictions are tested</a><a href="#/notes/mrt">New MRT stations</a><a href="#/notes/lease">Remaining lease</a></nav>
         <nav aria-label="Project"><p>Project</p><a href={GITHUB}>Source code</a><a href={`${GITHUB}#data-sources`}>Data sources</a><a href={`${GITHUB}#run-it`}>Run it yourself</a></nav>
       </div>

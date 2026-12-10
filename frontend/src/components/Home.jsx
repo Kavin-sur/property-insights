@@ -5,7 +5,6 @@ import { FactorBars, HdbArt } from './ui'
 import { NOTES } from '../notes'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
 
-const GITHUB = 'https://github.com/Kavin-sur/property-insights'
 const BLUE = 'var(--blue)', CORAL = 'var(--dn)'
 
 // Each row reflects the market research in Section 4 of the requirement specification.
@@ -148,22 +147,6 @@ export default function Home({ meta, onLookup }) {
         </div>
       </section>
 
-      {/* ------------------------------------------------ use it your way */}
-      <section className="h-wrap">
-        <div className="h-api">
-          <div className="h-api-main">
-            <h2 className="h-h2">Use it your way</h2>
-            <p>The website runs on an open API. The same request it makes when you choose a block:</p>
-            <div className="h-cmd"><code>GET /api/blocks/520275</code><CopyButton text={`${window.location.origin}/api/blocks/520275`} /></div>
-          </div>
-          <ul className="h-api-links">
-            <li><a href="#/predict"><b>Web app</b><span>Predict a flat in the browser</span></a></li>
-            <li><a href="/docs"><b>API reference</b><span>Every endpoint, with examples</span></a></li>
-            <li><a href={GITHUB}><b>Source code</b><span>Models, data pipeline and website</span></a></li>
-          </ul>
-        </div>
-      </section>
-
       {/* ------------------------------------------------ notes */}
       <section className="h-band h-wrap">
         <div className="h-head row">
@@ -204,12 +187,4 @@ export default function Home({ meta, onLookup }) {
       </section>
     </div>
   )
-}
-
-function CopyButton({ text }) {
-  const [done, setDone] = useState(false)
-  const copy = () => {
-    navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1600) }).catch(() => {})
-  }
-  return <button type="button" className="h-copy" onClick={copy} aria-live="polite">{done ? 'Copied' : 'Copy'}</button>
 }

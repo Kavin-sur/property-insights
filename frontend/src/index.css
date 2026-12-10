@@ -299,19 +299,6 @@ select.inp { appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns=
 .h-ftext h3 { font-size: 24px; font-weight: 500; letter-spacing: -.01em; margin: 0 0 10px; }
 .h-ftext p { color: var(--ink2); margin: 0 0 18px; max-width: 30em; }
 
-.h-api { background: var(--inverse); color: #fcfcfd; border-radius: 8px; padding: 48px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-items: center; margin-top: 32px; }
-.h-api p { color: #c9c9cc; margin: 12px 0 20px; }
-.h-cmd { display: flex; align-items: center; gap: 12px; background: #262527; border: 1px solid #3a393b; border-radius: 8px; padding: 14px 14px 14px 20px; }
-.h-cmd code { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; color: #fcfcfd; }
-.h-copy { border: 1px solid #4a494b; background: none; color: #fcfcfd; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
-.h-copy:hover { border-color: #fcfcfd; }
-.h-api-links { list-style: none; margin: 0; padding: 0; }
-.h-api-links a { display: block; padding: 14px 0; border-top: 1px solid #3a393b; text-decoration: none; color: #fcfcfd; }
-.h-api-links li:last-child a { border-bottom: 1px solid #3a393b; }
-.h-api-links b { font-weight: 500; display: block; }
-.h-api-links span { font-size: 14px; color: #a9a8ab; }
-.h-api-links a:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.h-api :focus-visible { outline-color: #9db0ff; }
 
 .h-featured { display: grid; grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: center; text-decoration: none; color: inherit; }
 .h-featured h3 { font-size: 28px; }
@@ -376,7 +363,6 @@ select.inp { appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns=
   .h-hero-media { max-width: 640px; }
   .h-feature, .h-featured { grid-template-columns: 1fr; gap: 28px; }
   .h-feature.flip .h-fmedia { order: 0; }
-  .h-api { grid-template-columns: 1fr; padding: 36px; }
   .f-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 720px) {
@@ -400,8 +386,6 @@ select.inp { appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns=
   .h-sources div { padding: 16px; }
   .h-sources b { font-size: 17px; }
   .art-chart .ax { font-size: 15px; }
-  .h-api { padding: 28px 20px; }
-  .h-cmd code { font-size: 14px; white-space: nowrap; overflow-x: auto; }
   .h-others { grid-template-columns: 1fr; }
   .h-other, .n-list .h-other { grid-template-columns: 1fr; gap: 14px; }
   .h-close { padding: 36px 24px; grid-template-columns: 1fr; }
