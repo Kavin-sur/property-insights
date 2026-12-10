@@ -18,7 +18,7 @@ function fitToBlock(block, prev) {
   return { flat_type: flatType, floor_area_sqm: area, storey_range: storey, flat_model: model }
 }
 
-export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
+export default function PredictForm({ meta, initial, prefill, busy, error, onSubmit }) {
   const [text, setText] = useState(initial?.addressText || '')
   const [block, setBlock] = useState(initial?.block || null)
   const [blockErr, setBlockErr] = useState(null)
@@ -39,6 +39,9 @@ export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
       .finally(() => setLoadingBlock(false))
   }
 
+  // An address typed on the home page arrives here once, as if it had been picked from the suggestions
+  useEffect(() => { if (prefill) pickAddress({ address: prefill }) }, [prefill]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Typing a new address clears the block, so stale limits never apply.
   const onType = (t) => { setText(t); if (block && t !== titleCase(block.address)) setBlock(null) }
 
@@ -51,7 +54,12 @@ export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
   const area = parseFloat(areaText)
   const areaBad = ft && (!(area > 0) || area < ft.min_area || area > ft.max_area)
 
-  useEffect(() => { if (!areaBad && area > 0) setV((s) => ({ ...s, floor_area_sqm: area })) }, [areaText]) // eslint-disable-line react-hooks/exhaustive-deps
+  // keep the typed text as it is, and update the value sent to the server only when it is a valid area
+  const changeArea = (text) => {
+    setAreaText(text)
+    const n = parseFloat(text)
+    if (ft && n >= ft.min_area && n <= ft.max_area) setV((s) => ({ ...s, floor_area_sqm: n }))
+  }
 
   const ready = block && v.flat_type && v.storey_range && !areaBad && !busy
   const submit = (e) => {
@@ -92,6 +100,10 @@ export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
             <p className="found"><span className="okdot" /><b>Postal code {block.postal_code || 'not on record'}</b>
               <span className="muted">{titleCase(block.town)}, lease from {block.lease_commence_year}, {block.highest_floor_recorded} storeys recorded, {block.dist_mrt_km} km to {block.nearest_mrt.replace(' MRT Station', '')} MRT</span></p>
           )}
+          {block && !loadingBlock && block.upcoming_mrt?.length > 0 && (
+            <p className="found"><span className="okdot" style={{ background: 'var(--iris)' }} /><b>Coming soon</b>
+              <span className="muted">{block.upcoming_mrt.slice(0, 2).map((u) => `${u.name} (${u.line}) opens ${u.opens}, ${u.dist_km.toFixed(2)} km`).join('; ')}</span></p>
+          )}
         </div>
 
         <fieldset className="field" disabled={!block} style={{ border: 0, padding: 0, margin: '0 0 22px', opacity: block ? 1 : .45 }}>
@@ -116,11 +128,11 @@ export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
             <label htmlFor="area">Floor area</label>
             <div className="unitwrap">
               <input id="area" className="inp" inputMode="decimal" disabled={!ft} aria-invalid={!!areaBad || !!fieldErr('floor_area_sqm')}
-                value={areaText} onChange={(e) => setAreaText(e.target.value.replace(/[^\d.]/g, ''))} />
+                value={areaText} onChange={(e) => changeArea(e.target.value.replace(/[^\d.]/g, ''))} />
               <span className="unit">sqm</span>
             </div>
             {ft && <input type="range" className="range" aria-label="Floor area slider" min={ft.min_area} max={ft.max_area} step="1"
-              value={Math.min(Math.max(area || ft.typical_area, ft.min_area), ft.max_area)} onChange={(e) => setAreaText(e.target.value)} />}
+              value={Math.min(Math.max(area || ft.typical_area, ft.min_area), ft.max_area)} onChange={(e) => changeArea(e.target.value)} />}
             {ft && <p className={`help ${areaBad ? 'bad' : ''}`}>{areaBad ? `Enter ${ft.min_area} to ${ft.max_area} sqm for a ${flatLabel(v.flat_type)} flat in this block.` : `Recorded here: ${ft.recorded_min_area}–${ft.recorded_max_area} sqm`}</p>}
             {fieldErr('floor_area_sqm') && <p className="help bad">{fieldErr('floor_area_sqm')}</p>}
           </div>
@@ -145,7 +157,7 @@ export default function PredictForm({ meta, initial, busy, error, onSubmit }) {
         {generalErr && <p className="err" role="alert" style={{ marginBottom: 18 }}>{generalErr}</p>}
 
         <div className="cta-row">
-          <button className="pill dark lg" type="submit" disabled={!ready}>
+          <button className="pill primary lg" type="submit" disabled={!ready}>
             {busy ? <><span className="loading" /> Predicting</> : 'Predict the price'}
           </button>
           <span className="muted">{block ? 'Free: today’s price plus 1, 3 and 5 years.' : 'Start with the address. The other fields follow the block.'}</span>

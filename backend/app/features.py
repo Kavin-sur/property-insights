@@ -3,10 +3,12 @@
 Keeping one implementation guarantees that inference uses exactly the same
 preprocessing as training (Section 9.1.2, step 2 of the technical manual).
 """
+
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,8 +20,18 @@ FLAT_TYPES = ["1 ROOM", "2 ROOM", "3 ROOM", "4 ROOM", "5 ROOM", "EXECUTIVE", "MU
 STOREY_RANGES = [f"{a:02d} TO {a + 2:02d}" for a in range(1, 50, 3)]
 
 # model input columns, in order
-NUMERIC = ["floor_area_sqm", "storey_mid", "remaining_lease_years", "dist_mrt_km", "dist_cbd_km",
-           "dist_mall_km", "dist_primary_km", "n_primary_1km", "latitude", "longitude"]
+NUMERIC = [
+    "floor_area_sqm",
+    "storey_mid",
+    "remaining_lease_years",
+    "dist_mrt_km",
+    "dist_cbd_km",
+    "dist_mall_km",
+    "dist_primary_km",
+    "n_primary_1km",
+    "latitude",
+    "longitude",
+]
 CATEGORICAL = ["town", "flat_type", "flat_model"]
 FEATURES = CATEGORICAL + NUMERIC
 
@@ -61,9 +73,10 @@ def remaining_lease_years(lease_commence_year: float, sale_year_fraction: float)
 @dataclass
 class Amenities:
     """Point sets used for straight-line distance features."""
-    mrt: pd.DataFrame       # name, latitude, longitude, opened (Timestamp)
-    malls: pd.DataFrame     # name, latitude, longitude
-    schools: pd.DataFrame   # name, latitude, longitude
+
+    mrt: pd.DataFrame  # name, latitude, longitude, opened (Timestamp)
+    malls: pd.DataFrame  # name, latitude, longitude
+    schools: pd.DataFrame  # name, latitude, longitude
 
     def location_features(self, lat: np.ndarray, lon: np.ndarray, as_of: np.ndarray | pd.Timestamp) -> dict:
         """Distance features for each point. MRT stations count only once they had opened by `as_of`."""
@@ -88,11 +101,19 @@ class Amenities:
 
 
 def load_amenities(raw_dir) -> Amenities:
+    """MRT stations from mrt_stations.csv (to Nov 2022) plus mrt_stations_new.csv (opened since, and announced future
+    stations with their LTA opening dates). Each station counts only from its opening date, so stations that open
+    after the training data ends do not change the training features."""
     mrt = pd.read_csv(f"{raw_dir}/mrt_stations.csv").rename(columns={"mrt_station_name": "name"})
+    mrt["line"] = None
+    new_path = Path(raw_dir) / "mrt_stations_new.csv"
+    if new_path.exists():
+        new = pd.read_csv(new_path).rename(columns={"mrt_station_name": "name"})
+        mrt = pd.concat([mrt, new[["name", "line", "latitude", "longitude", "opening_date"]]], ignore_index=True)
     mrt["opened"] = pd.to_datetime(mrt.opening_date, format="%d %B %Y")
     malls = pd.read_csv(f"{raw_dir}/malls.csv")[["name", "latitude", "longitude"]]
     schools = pd.read_csv(f"{raw_dir}/primary_schools.csv")[["name", "latitude", "longitude"]]
-    return Amenities(mrt[["name", "latitude", "longitude", "opened"]], malls, schools)
+    return Amenities(mrt[["name", "line", "latitude", "longitude", "opened"]].reset_index(drop=True), malls, schools)
 
 
 def as_frame(rows: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:

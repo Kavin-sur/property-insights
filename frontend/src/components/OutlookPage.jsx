@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Timeline, FactorBars, IndexChart, LockIcon } from './ui'
-import { seriesFor } from './ResultView'
+import { seriesFor } from '../series'
 import { getOutlook, getScenarios, sgd, titleCase, flatLabel } from '../api'
 
 const yrs = (n) => `${n} ${n === 1 ? 'year' : 'years'}`
@@ -110,7 +110,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
       ) : (
         <div className="gate" style={{ marginTop: 18, background: 'var(--sun)' }}>
           <p className="serif" style={{ margin: 0 }}>Predict a flat first to see how each scenario moves its price.</p>
-          <button className="pill dark" onClick={onStart}>Predict a flat</button>
+          <button className="pill primary" onClick={onStart}>Predict a flat</button>
         </div>
       )}
 

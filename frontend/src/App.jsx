@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import Home from './components/Home'
+import Notes from './components/Notes'
+import Footer from './components/Footer'
 import PredictForm from './components/PredictForm'
 import ResultView from './components/ResultView'
 import OutlookPage from './components/OutlookPage'
@@ -8,19 +11,46 @@ import { getMeta, createPrediction } from './api'
 const load = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
 const save = (k, v) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
 
-function Nav({ page, setPage, hasResult, plan, setPlan }) {
-  const link = (id, label, color, disabled) => (
-    <button className="nl" aria-current={page === id ? 'page' : undefined} disabled={disabled} onClick={() => setPage(id)}>
-      <i style={{ background: color }} />{label}
-    </button>
-  )
+// Routes live in the URL hash (#/predict, #/notes/mrt) so links, reloads and the back button work
+// without server-side routing.
+function parseHash() {
+  const [page = '', id] = window.location.hash.replace(/^#\/?/, '').split('/')
+  return { page: page || 'home', id }
+}
+
+function useRoute() {
+  const [route, setRoute] = useState(parseHash)
+  useEffect(() => {
+    const on = () => { setRoute(parseHash()); window.scrollTo({ top: 0 }) }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const go = (page) => { window.location.hash = `#/${page === 'home' ? '' : page}` }
+  return [route, go]
+}
+
+const LINKS = [
+  ['home', 'Home', 'var(--ink)'],
+  ['predict', 'Predict', 'var(--sun)'],
+  ['result', 'Your prediction', 'var(--blue)'],
+  ['outlook', 'Future outlook', 'var(--coral)'],
+  ['notes', 'Notes', 'var(--mint)'],
+]
+
+function Nav({ page, hasResult, plan, setPlan }) {
   return (
     <nav className="nav" aria-label="Main">
-      <Logo onClick={() => setPage('predict')} aria-label="Property Insights, home" />
+      <Logo />
       <div className="links">
-        {link('predict', 'Predict', 'var(--sun)')}
-        {link('result', 'Your prediction', 'var(--iris)', !hasResult)}
-        {link('outlook', 'Future outlook', 'var(--coral)')}
+        {LINKS.map(([id, label, color]) => {
+          const off = id === 'result' && !hasResult
+          return (
+            <a key={id} className="nl" href={off ? undefined : `#/${id === 'home' ? '' : id}`} aria-current={page === id ? 'page' : undefined}
+              aria-disabled={off || undefined} title={off ? 'Predict a flat first' : undefined}>
+              <i style={{ background: color }} />{label}
+            </a>
+          )
+        })}
       </div>
       <div className="plan">
         <span>Demo plan</span>
@@ -36,9 +66,10 @@ function Nav({ page, setPage, hasResult, plan, setPlan }) {
 export default function App() {
   const [meta, setMeta] = useState(null)
   const [metaErr, setMetaErr] = useState(null)
-  const [page, setPage] = useState('predict')
+  const [route, go] = useRoute()
   const [plan, setPlanState] = useState(() => (load('pi-plan', 'free') === 'premium' ? 'premium' : 'free'))
   const [form, setForm] = useState(null)
+  const [prefill, setPrefill] = useState(null)
   const [payload, setPayload] = useState(null)
   const [result, setResult] = useState(null)
   const [scenario, setScenario] = useState('baseline')
@@ -48,9 +79,8 @@ export default function App() {
   const seq = useRef(0)
 
   useEffect(() => { getMeta().then(setMeta).catch((e) => setMetaErr(e.message)) }, [])
-  useEffect(() => { window.scrollTo({ top: 0 }) }, [page])
 
-  // One request path for everything: a new flat, a new scenario or a plan change. Stale replies are dropped.
+  // One request path for a new flat, a new scenario or a plan change. Replies to older requests are dropped.
   const run = async (p, sc, pl, nextPage) => {
     const id = ++seq.current
     setBusy(true); setError(null)
@@ -59,17 +89,17 @@ export default function App() {
       if (id !== seq.current) return
       setResult(r)
       if (!r.future[0].horizons.some((h) => h.years === horizon && h.available)) setHorizon(5)
-      if (nextPage) setPage(nextPage)
+      if (nextPage) go(nextPage)
     } catch (e) {
       if (id !== seq.current) return
       setError({ message: e.message, field: e.field, code: e.code })
-      if (nextPage) setPage('predict')
+      if (nextPage) go('predict')
     } finally {
       if (id === seq.current) setBusy(false)
     }
   }
 
-  const submit = ({ payload: p, form: f }) => { setForm(f); setPayload(p); setScenario('baseline'); run(p, 'baseline', plan, 'result') }
+  const submit = ({ payload: p, form: f }) => { setForm(f); setPrefill(null); setPayload(p); setScenario('baseline'); run(p, 'baseline', plan, 'result') }
   const setPlan = (pl) => {
     setPlanState(pl); save('pi-plan', pl)
     const sc = pl === 'premium' ? scenario : 'baseline'
@@ -77,28 +107,32 @@ export default function App() {
     if (payload) run(payload, sc, pl)
   }
   const pickScenario = (sc) => { setScenario(sc); if (payload) run(payload, sc, plan) }
-  const upgrade = () => setPlan('premium')
+  const lookup = (address) => { setForm(null); setPrefill(address); go('predict') }
 
-  if (metaErr) return <main className="fo"><p className="err" role="alert">{metaErr}</p></main>
-  if (!meta) return <main className="fo"><span className="loading" /> Loading</main>
+  if (metaErr) return <main className="h-wrap" style={{ paddingTop: 40 }}><p className="err" role="alert">{metaErr}</p></main>
+  if (!meta) return <main className="h-wrap" style={{ paddingTop: 40 }}><span className="loading" /> Loading</main>
 
+  const page = route.page === 'result' && !result ? 'predict' : route.page
   return (
     <>
-      <Nav page={page} setPage={setPage} hasResult={!!result} plan={plan} setPlan={setPlan} />
+      <Nav page={page} hasResult={!!result} plan={plan} setPlan={setPlan} />
       <main>
-        {page === 'predict' && <PredictForm key={form ? 'edit' : 'new'} meta={meta} initial={form} busy={busy} error={error} onSubmit={submit} />}
-        {page === 'result' && result && (
+        {page === 'home' && <Home meta={meta} onLookup={lookup} />}
+        {page === 'predict' && (
+          <PredictForm key={prefill ? `prefill-${prefill}` : form ? 'edit' : 'new'} meta={meta} initial={form} prefill={prefill}
+            busy={busy} error={error} onSubmit={submit} />
+        )}
+        {page === 'result' && (
           <ResultView result={result} plan={plan} horizon={horizon} setHorizon={setHorizon}
-            onEdit={() => setPage('predict')} onOutlook={() => setPage('outlook')} onUpgrade={upgrade} />
+            onEdit={() => go('predict')} onOutlook={() => go('outlook')} onUpgrade={() => setPlan('premium')} />
         )}
         {page === 'outlook' && (
           <OutlookPage result={result} plan={plan} horizon={horizon} setHorizon={setHorizon} scenario={scenario}
-            setScenario={pickScenario} busy={busy} onStart={() => setPage('predict')} onUpgrade={upgrade} />
+            setScenario={pickScenario} busy={busy} onStart={() => go('predict')} onUpgrade={() => setPlan('premium')} />
         )}
+        {page === 'notes' && <Notes id={route.id} />}
       </main>
-      <footer className="fo fine" style={{ paddingTop: 0 }}>
-        Prototype for coursework. Predictions are indicative, not valuations. Today’s level: {meta.today.label} (HDB Resale Price Index {meta.today.hdb_rpi}).
-      </footer>
+      <Footer today={meta.today.label} />
     </>
   )
 }

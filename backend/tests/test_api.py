@@ -4,8 +4,13 @@ from app.main import app
 
 client = TestClient(app)
 PREMIUM = {"X-Demo-Plan": "premium"}
-GOOD = {"property_type": "hdb", "address": "275 TAMPINES ST 22", "flat_type": "4 ROOM",
-        "floor_area_sqm": 105, "storey_range": "07 TO 09"}
+GOOD = {
+    "property_type": "hdb",
+    "address": "275 TAMPINES ST 22",
+    "flat_type": "4 ROOM",
+    "floor_area_sqm": 105,
+    "storey_range": "07 TO 09",
+}
 
 
 def test_meta_lists_supported_types_and_scenarios():
@@ -33,7 +38,9 @@ def test_block_details_limit_the_form():
 
 def test_storey_above_block_is_rejected():
     b = client.get("/api/blocks/275 TAMPINES ST 22").json()
-    too_high = next(r for r in ["13 TO 15", "22 TO 24", "43 TO 45"] if int(r.split(" TO ")[0]) > b["highest_floor_recorded"])
+    too_high = next(
+        r for r in ["13 TO 15", "22 TO 24", "43 TO 45"] if int(r.split(" TO ")[0]) > b["highest_floor_recorded"]
+    )
     r = client.post("/api/predictions", json={**GOOD, "storey_range": too_high})
     assert r.status_code == 422 and r.json()["code"] == "storey_above_block"
 
@@ -60,7 +67,7 @@ def test_free_prediction_has_current_and_1_3_5_years():
         # the breakdown explains the change from today's estimate
         assert abs(sum(x["effect_sgd"] for x in h["breakdown"]) - (h["predicted_price"] - e["estimated_price"])) < 3000
     widths = [(h["upper_bound"] - h["lower_bound"]) / h["predicted_price"] for h in hs]
-    assert widths == sorted(widths)          # the range widens with the horizon
+    assert widths == sorted(widths)  # the range widens with the horizon
 
 
 def test_premium_features_are_enforced_by_the_server():
@@ -70,7 +77,10 @@ def test_premium_features_are_enforced_by_the_server():
     p = client.post("/api/predictions", json={**GOOD, "scenario": "higher_rates"}, headers=PREMIUM).json()
     base, high = p["future"]
     assert [h["years"] for h in base["horizons"]] == [1, 3, 5, 10]
-    assert high["scenario"] == "higher_rates" and high["horizons"][1]["predicted_price"] < base["horizons"][1]["predicted_price"]
+    assert (
+        high["scenario"] == "higher_rates"
+        and high["horizons"][1]["predicted_price"] < base["horizons"][1]["predicted_price"]
+    )
 
 
 def test_unsupported_property_type():
@@ -92,4 +102,45 @@ def test_prediction_readable_only_by_its_guest_session():
     c1 = TestClient(app)
     pid = c1.post("/api/predictions", json=GOOD).json()["prediction_id"]
     assert c1.get(f"/api/predictions/{pid}").status_code == 200
-    assert TestClient(app).get(f"/api/predictions/{pid}").status_code == 404   # different session, same ID
+    assert TestClient(app).get(f"/api/predictions/{pid}").status_code == 404  # different session, same ID
+
+
+def test_announced_mrt_station_adds_observed_gain_from_its_opening_date():
+    # 297C Choa Chu Kang Ave 2: about 2.2 km from an MRT today; Choa Chu Kang West (JRL) opens about 0.4 km away in 2028
+    b = client.get("/api/blocks/683297").json()
+    assert b["dist_mrt_km"] > 2 and b["upcoming_mrt"][0]["name"] == "Choa Chu Kang West"
+    body = {
+        "property_type": "hdb",
+        "address": "683297",
+        "flat_type": "4 ROOM",
+        "floor_area_sqm": b["flat_types"]["4 ROOM"]["typical_area"],
+        "storey_range": "07 TO 09",
+    }
+    hz = {h["years"]: h for h in client.post("/api/predictions", json=body).json()["future"][0]["horizons"]}
+    assert hz[1]["new_mrt"] is None  # not open yet one year ahead
+    gain = next(x for x in hz[3]["breakdown"] if x["key"] == "new_mrt")
+    assert hz[3]["new_mrt"]["name"] == "Choa Chu Kang West"
+    assert (
+        abs(gain["effect_sgd"] / hz[3]["aged_value"] - 0.021) < 0.003
+    )  # the observed 2.1% gain, not the model's distance effect
+
+
+def test_stations_opened_since_the_data_ended_count_today():
+    # Punggol Coast (opened Dec 2024) is now the nearest station for 270B Punggol Field
+    assert client.get("/api/blocks/822270").json()["nearest_mrt"] == "Punggol Coast MRT Station"
+
+
+def test_outlook_backtest_beats_simple_forecasts():
+    bt = client.get("/api/meta").json()["model"]["outlook"]["backtest"]
+    for y in ("1", "3", "5", "10"):
+        assert (
+            bt[y]["mean_abs_error_pct"]
+            < bt[y]["average_growth_mean_abs_error_pct"]
+            < bt[y]["no_change_mean_abs_error_pct"]
+        )
+
+
+def test_home_page_example_is_not_stored():
+    e = client.get("/api/example").json()
+    assert e["inputs_used"]["postal_code"] == "520275" and len(e["future"]) == 2
+    assert "prediction_id" not in e

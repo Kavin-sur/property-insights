@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "C4", "I"]
+ignore = ["E731", "E501"]  # the formatter wraps code; long text strings stay whole
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

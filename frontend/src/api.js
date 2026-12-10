@@ -46,3 +46,4 @@ export const titleCase = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUppe
 export const flatLabel = (t) => titleCase(t).replace(' Room', '-room')
 export const storeyLabel = (r) => r.split(' TO ').map(Number).join(' to ')
 export const getScenarios = (plan) => request('/api/scenarios', { plan })
+export const getExample = () => request('/api/example')

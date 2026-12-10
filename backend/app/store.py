@@ -5,14 +5,16 @@ uses SQLite so it runs without a database server; the full design uses PostgreSQ
 Anonymous predictions belong to a guest session: only the SHA-256 hash of the guest token is stored,
 and a prediction can only be read back with the same token.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 GUEST_TTL = timedelta(days=7)
@@ -71,35 +73,71 @@ class PredictionStore:
         self._lock = threading.Lock()
 
     def save(self, guest_token: str, resp: dict, request: dict) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         outlook = resp["model"]["outlook"]
         with self._lock, self._conn:
+            self._purge_expired(now)
             self._conn.execute(
                 "INSERT INTO prediction (prediction_id, guest_session_hash, guest_expires_at, model_id, property_segment,"
                 " input_snapshot, estimated_price_sgd, lower_bound_sgd, upper_bound_sgd, coverage_level, explanation,"
                 " response_snapshot, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (resp["prediction_id"], hash_token(guest_token), (now + GUEST_TTL).isoformat(), resp["model"]["model_id"],
-                 "hdb", json.dumps(request), resp["estimated_price"], resp["lower_bound"], resp["upper_bound"],
-                 resp["coverage_level"], json.dumps(resp["factors"]), json.dumps(resp), resp["created_at"]))
+                (
+                    resp["prediction_id"],
+                    hash_token(guest_token),
+                    (now + GUEST_TTL).isoformat(),
+                    resp["model"]["model_id"],
+                    "hdb",
+                    json.dumps(request),
+                    resp["estimated_price"],
+                    resp["lower_bound"],
+                    resp["upper_bound"],
+                    resp["coverage_level"],
+                    json.dumps(resp["factors"]),
+                    json.dumps(resp),
+                    resp["created_at"],
+                ),
+            )
             for f in resp["future"]:
                 for h in f["horizons"]:
                     if not h.get("available"):
                         continue
                     self._conn.execute(
-                        "INSERT INTO future_prediction (future_prediction_id, prediction_id, scenario_code, scenario_version, horizon_years,"
-                        " model_id, aged_value_sgd, market_change_pct, predicted_price_sgd, lower_bound_sgd, upper_bound_sgd, coverage_level,"
-                        " factor_contributions, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (str(uuid.uuid4()), resp["prediction_id"], f["scenario"], outlook["scenario_version"], h["years"], outlook["model_id"],
-                         h["aged_value"], h["market_change_pct"], h["predicted_price"], h["lower_bound"], h["upper_bound"], h["coverage_level"],
-                         json.dumps(h["breakdown"]), resp["created_at"]))
+                        "INSERT INTO future_prediction (future_prediction_id, prediction_id, scenario_code, scenario_version,"
+                        " horizon_years, model_id, aged_value_sgd, market_change_pct, predicted_price_sgd, lower_bound_sgd,"
+                        " upper_bound_sgd, coverage_level, factor_contributions, created_at)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            str(uuid.uuid4()),
+                            resp["prediction_id"],
+                            f["scenario"],
+                            outlook["scenario_version"],
+                            h["years"],
+                            outlook["model_id"],
+                            h["aged_value"],
+                            h["market_change_pct"],
+                            h["predicted_price"],
+                            h["lower_bound"],
+                            h["upper_bound"],
+                            h["coverage_level"],
+                            json.dumps(h["breakdown"]),
+                            resp["created_at"],
+                        ),
+                    )
+
+    def _purge_expired(self, now: datetime) -> None:
+        """Guest predictions are kept for GUEST_TTL; drop older ones when new ones are written."""
+        expired = "SELECT prediction_id FROM prediction WHERE user_id IS NULL AND guest_expires_at < ?"
+        self._conn.execute(f"DELETE FROM future_prediction WHERE prediction_id IN ({expired})", (now.isoformat(),))
+        self._conn.execute("DELETE FROM prediction WHERE user_id IS NULL AND guest_expires_at < ?", (now.isoformat(),))
 
     def get(self, prediction_id: str, guest_token: str | None) -> dict | None:
         if not guest_token:
             return None
         row = self._conn.execute(
             "SELECT response_snapshot, guest_expires_at FROM prediction WHERE prediction_id = ? AND guest_session_hash = ?",
-            (prediction_id, hash_token(guest_token))).fetchone()
-        if not row or datetime.fromisoformat(row[1]) < datetime.now(timezone.utc):
+            (prediction_id, hash_token(guest_token)),
+        ).fetchone()
+        if not row or datetime.fromisoformat(row[1]) < datetime.now(UTC):
             return None
         return json.loads(row[0])
 
@@ -109,4 +147,4 @@ class PredictionStore:
 
     @staticmethod
     def new_token() -> str:
-        return uuid.uuid4().hex + uuid.uuid4().hex
+        return secrets.token_urlsafe(32)

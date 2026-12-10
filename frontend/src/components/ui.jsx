@@ -7,13 +7,13 @@ export const LockIcon = () => (
   </svg>
 )
 
-export const Logo = (props) => (
-  <button className="logo" {...props}>
+export const Logo = ({ href = '#/', ...rest }) => (
+  <a className="logo" href={href} aria-label="Property Insights, home" {...rest}>
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-      <path d="M13 1 L25 11 V25 H1 V11 Z" fill="#000" /><rect x="5" y="13" width="7" height="7" fill="var(--sun)" /><rect x="14" y="13" width="7" height="7" fill="var(--coral)" />
+      <path d="M13 1 L25 11 V25 H1 V11 Z" fill="var(--ink)" /><rect x="5" y="13" width="7" height="7" fill="var(--sun)" /><rect x="14" y="13" width="7" height="7" fill="var(--coral)" />
     </svg>
     <span><b>property</b>insights</span>
-  </button>
+  </a>
 )
 
 // Line drawing of HDB blocks for the yellow panel.

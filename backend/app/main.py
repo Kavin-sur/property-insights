@@ -8,10 +8,10 @@ interface sends the header  X-Demo-Plan: premium  when the user switches the dem
 the interface, decides what each plan receives (NFR-13); in the full system the plan comes from the
 verified account's subscription instead of a header.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -30,19 +30,25 @@ estimator = Estimator()
 store = PredictionStore(ROOT / "data" / "app.sqlite3")
 
 
-def is_premium(plan: Optional[str]) -> bool:
+def is_premium(plan: str | None) -> bool:
     return (plan or "").strip().lower() == "premium"
 
 
 @app.exception_handler(ValidationProblem)
 async def _invalid(_: Request, exc: ValidationProblem):
-    return JSONResponse(status_code=exc.status, content={"code": exc.code, "message": exc.message, "field": exc.field,
-                                                         "suggestions": exc.suggestions})
+    return JSONResponse(
+        status_code=exc.status,
+        content={"code": exc.code, "message": exc.message, "field": exc.field, "suggestions": exc.suggestions},
+    )
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model_id": estimator.bundle["model_id"], "outlook_model_id": estimator.outlook.bundle["model_id"]}
+    return {
+        "status": "ok",
+        "model_id": estimator.bundle["model_id"],
+        "outlook_model_id": estimator.outlook.bundle["model_id"],
+    }
 
 
 @app.get("/api/meta")
@@ -62,14 +68,35 @@ def block(address: str):
     return estimator.block(address)
 
 
+EXAMPLE = {
+    "property_type": "hdb",
+    "address": "520275",
+    "flat_type": "4 ROOM",
+    "floor_area_sqm": 105,
+    "storey_range": "10 TO 12",
+}
+_example: dict | None = None
+
+
+@app.get("/api/example")
+def example():
+    """A fixed example for the home page: baseline and slowdown predictions for one flat. Not stored."""
+    global _example
+    if _example is None:
+        req = PredictionRequest(**EXAMPLE, scenario="slowdown")
+        _example = estimator.predict(req, ["baseline", "slowdown"], True)
+        _example["lease_curve"] = estimator.lease_curve(req)
+    return _example
+
+
 @app.get("/api/scenarios")
-def scenarios(x_demo_plan: Optional[str] = Header(default=None)):
+def scenarios(x_demo_plan: str | None = Header(default=None)):
     premium = is_premium(x_demo_plan)
     return [s | {"locked": not (premium or s["is_baseline"])} for s in estimator.outlook.list()]
 
 
 @app.get("/api/outlook")
-def outlook(scenario: str = "baseline", x_demo_plan: Optional[str] = Header(default=None)):
+def outlook(scenario: str = "baseline", x_demo_plan: str | None = Header(default=None)):
     """National HDB price index: history and the forecast under a scenario (Premium for non-baseline scenarios)."""
     check_scenario(scenario, is_premium(x_demo_plan))
     return estimator.outlook_series(scenario)
@@ -79,11 +106,18 @@ def check_scenario(code: str, premium: bool) -> None:
     if code not in estimator.outlook.scenarios:
         raise ValidationProblem("unknown_scenario", "Choose one of the published scenarios.", "scenario")
     if code != estimator.outlook.baseline and not premium:
-        raise ValidationProblem("premium_required", "Economic scenarios other than the baseline are a Premium feature.", "scenario", status=403)
+        raise ValidationProblem(
+            "premium_required",
+            "Economic scenarios other than the baseline are a Premium feature.",
+            "scenario",
+            status=403,
+        )
 
 
 @app.post("/api/predictions")
-def create_prediction(req: PredictionRequest, request: Request, response: Response, x_demo_plan: Optional[str] = Header(default=None)):
+def create_prediction(
+    req: PredictionRequest, request: Request, response: Response, x_demo_plan: str | None = Header(default=None)
+):
     premium = is_premium(x_demo_plan)
     check_scenario(req.scenario, premium)
     scen = [estimator.outlook.baseline] + ([req.scenario] if req.scenario != estimator.outlook.baseline else [])
@@ -91,14 +125,16 @@ def create_prediction(req: PredictionRequest, request: Request, response: Respon
     token = request.cookies.get(GUEST_COOKIE) or store.new_token()
     result["prediction_id"] = store.new_id()
     store.save(token, result, req.model_dump())
-    response.set_cookie(GUEST_COOKIE, token, httponly=True, samesite="lax", max_age=7 * 24 * 3600)
+    # Render and similar hosts end HTTPS at a proxy, so check the forwarded scheme as well
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(GUEST_COOKIE, token, httponly=True, secure=https, samesite="lax", max_age=7 * 24 * 3600)
     return result
 
 
 @app.get("/api/predictions/{prediction_id}")
 def get_prediction(prediction_id: str, request: Request):
     snap = store.get(prediction_id, request.cookies.get(GUEST_COOKIE))
-    if snap is None:   # same answer whether it does not exist or belongs to someone else
+    if snap is None:  # same answer whether it does not exist or belongs to someone else
         raise HTTPException(status_code=404, detail="Prediction not found.")
     return snap
 
@@ -111,17 +147,21 @@ if (FRONTEND / "index.html").exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        if path.startswith("api/"):   # unknown API paths stay JSON 404s instead of returning the web page
+        if path.startswith("api/"):  # unknown API paths stay JSON 404s instead of returning the web page
             raise HTTPException(status_code=404, detail="Not found.")
         f = (FRONTEND / path).resolve()
         inside = f.is_relative_to(FRONTEND.resolve())
         return FileResponse(f if path and inside and f.is_file() else FRONTEND / "index.html")
 else:
+
     @app.get("/", include_in_schema=False)
     def frontend_missing():
         # Without this the home page is a bare 404, which looks like the whole service is broken.
-        return JSONResponse(status_code=503, content={
-            "code": "frontend_not_built",
-            "message": "The API is running, but frontend/dist is missing. Commit frontend/dist or build it with "
-                       "'cd frontend && npm ci && npm run build'. API docs are at /docs.",
-        })
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "frontend_not_built",
+                "message": "The API is running, but frontend/dist is missing. Commit frontend/dist or build it with "
+                "'cd frontend && npm ci && npm run build'. API docs are at /docs.",
+            },
+        )

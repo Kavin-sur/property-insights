@@ -1,0 +1,52 @@
+mrt_station_name,line,latitude,longitude,opening_date,line_stage,status,date_source,coord_source
+Tanjong Rhu MRT Station,Thomson-East Coast Line,1.297265,103.873453,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Katong Park MRT Station,Thomson-East Coast Line,1.297832,103.886179,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Tanjong Katong MRT Station,Thomson-East Coast Line,1.299319,103.897369,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Marine Parade MRT Station,Thomson-East Coast Line,1.302612,103.904983,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Marine Terrace MRT Station,Thomson-East Coast Line,1.306665,103.915107,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Siglap MRT Station,Thomson-East Coast Line,1.310009,103.930026,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Bayshore MRT Station,Thomson-East Coast Line,1.313123,103.942308,23 June 2024,TEL4,open,"LTA news release, 7 Mar 2024: TEL4 passenger service from 23 June 2024",sgraildata (ODbL)
+Punggol Coast MRT Station,North East Line,1.415018,103.910329,10 December 2024,PGC,open,LTA: Punggol Coast station opened 10 Dec 2024,sgraildata (ODbL)
+Hume MRT Station,Downtown Line,1.354339,103.769212,28 February 2025,HUME,open,"LTA news release, Mar 2025: Hume station opened 28 Feb 2025",sgraildata (ODbL)
+Keppel MRT Station,Circle Line,1.27043,103.830693,12 July 2026,CCL6,open,"LTA news release, 14 May 2026: CCL6 passenger service from 12 July 2026",sgraildata (ODbL)
+Cantonment MRT Station,Circle Line,1.273115,103.837028,12 July 2026,CCL6,open,"LTA news release, 14 May 2026: CCL6 passenger service from 12 July 2026",sgraildata (ODbL)
+Prince Edward Road MRT Station,Circle Line,1.273316,103.847408,12 July 2026,CCL6,open,"LTA news release, 14 May 2026: CCL6 passenger service from 12 July 2026",sgraildata (ODbL)
+Bedok South MRT Station,Thomson-East Coast Line,1.316646,103.94923,26 December 2026,TEL5,planned,"LTA news release, 4 Nov 2026: TEL5 and DTL3e open 26 Dec 2026",URA Master Plan 2025 Rail Station layer
+Sungei Bedok MRT Station,Thomson-East Coast and Downtown Lines,1.320396,103.957208,26 December 2026,TEL5,planned,"LTA news release, 4 Nov 2026: TEL5 and DTL3e open 26 Dec 2026",URA Master Plan 2025 Rail Station layer
+Xilin MRT Station,Downtown Line,1.328735,103.964868,26 December 2026,TEL5,planned,"LTA news release, 4 Nov 2026: TEL5 and DTL3e open 26 Dec 2026",URA Master Plan 2025 Rail Station layer
+Choa Chu Kang West MRT Station,Jurong Region Line,1.379221,103.740013,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Tengah MRT Station,Jurong Region Line,1.366353,103.730011,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Hong Kah MRT Station,Jurong Region Line,1.358013,103.726101,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Corporation MRT Station,Jurong Region Line,1.35297,103.713813,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Jurong West MRT Station,Jurong Region Line,1.349185,103.708257,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Bahar Junction MRT Station,Jurong Region Line,1.346192,103.703034,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Gek Poh MRT Station,Jurong Region Line,1.348346,103.698116,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Tawas MRT Station,Jurong Region Line,1.350658,103.69189,1 July 2028,JRL1,planned,"LTA factsheet, Mar 2026: JRL Stage 1 around mid-2028",URA Master Plan 2025 Rail Station layer
+Tengah Plantation MRT Station,Jurong Region Line,1.357332,103.733453,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Tengah Park MRT Station,Jurong Region Line,1.352326,103.736784,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Bukit Batok West MRT Station,Jurong Region Line,1.345674,103.739502,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Toh Guan MRT Station,Jurong Region Line,1.339909,103.742495,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Jurong Town Hall MRT Station,Jurong Region Line,1.326379,103.745212,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Pandan Reservoir MRT Station,Jurong Region Line,1.320458,103.744801,1 January 2029,JRL2,planned,"LTA: JRL Stage 2 in 2028, new date to be announced; assumed early 2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Nanyang Gateway MRT Station,Jurong Region Line,1.353689,103.686607,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Nanyang Crescent MRT Station,Jurong Region Line,1.348406,103.680804,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Peng Kang Hill MRT Station,Jurong Region Line,1.343223,103.678556,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Enterprise MRT Station,Jurong Region Line,1.332732,103.70858,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Tukang MRT Station,Jurong Region Line,1.32541,103.709245,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Jurong Hill MRT Station,Jurong Region Line,1.318625,103.710135,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Jurong Pier MRT Station,Jurong Region Line,1.313131,103.710399,1 January 2030,JRL3,planned,"LTA: JRL Stage 3 in 2029, new date to be announced; assumed end-2029 after the Stage 1 delay",URA Master Plan 2025 Rail Station layer
+Aviation Park MRT Station,Cross Island Line,1.370211,104.003514,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Loyang MRT Station,Cross Island Line,1.371404,103.972225,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Pasir Ris East MRT Station,Cross Island Line,1.367051,103.960548,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Tampines North MRT Station,Cross Island Line,1.36945,103.938107,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Defu MRT Station,Cross Island Line,1.36234,103.898996,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Serangoon North MRT Station,Cross Island Line,1.370566,103.873928,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Tavistock MRT Station,Cross Island Line,1.370197,103.863278,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Teck Ghee MRT Station,Cross Island Line,1.365537,103.843605,1 July 2030,CRL1,planned,LTA: CRL Phase 1 opens in 2030 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Elias MRT Station,Cross Island Line,1.383463,103.93897,1 July 2032,CRLPE,planned,LTA: CRL Punggol Extension in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Riviera MRT Station,Cross Island Line,1.39598,103.915681,1 July 2032,CRLPE,planned,LTA: CRL Punggol Extension in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Turf City MRT Station,Cross Island Line,1.340914,103.794427,1 July 2032,CRL2,planned,LTA: CRL Phase 2 in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Maju MRT Station,Cross Island Line,1.328149,103.776925,1 July 2032,CRL2,planned,LTA: CRL Phase 2 in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+West Coast MRT Station,Cross Island Line,1.31056,103.758266,1 July 2032,CRL2,planned,LTA: CRL Phase 2 in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Jurong Lake District MRT Station,Cross Island Line,1.32716,103.739813,1 July 2032,CRL2,planned,LTA: CRL Phase 2 in 2032 (mid-year assumed),URA Master Plan 2025 Rail Station layer
+Brickland MRT Station,North-South Line,1.368401,103.749677,1 July 2034,NS3A,planned,URA Master Plan 2025: NS3A (Brickland) station completes in 2034 (mid-year assumed),URA Master Plan 2025 Rail Station layer

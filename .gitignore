@@ -6,3 +6,5 @@ __pycache__/
 frontend/node_modules/
 backend/.venv/
 .venv/
+
+frontend/dist/

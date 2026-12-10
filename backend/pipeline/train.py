@@ -10,11 +10,12 @@ so the model learns relative value and an estimate follows the latest market lev
 Interval: MAPIE split conformal with the gamma score |y - y_hat| / y_hat, which gives
 an interval proportional to the estimate. Explanations: LightGBM's built-in TreeSHAP.
 """
+
 from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import lightgbm as lgb
@@ -29,12 +30,22 @@ from app.features import CATEGORICAL, FEATURES, as_frame  # noqa: E402
 
 PROC, ART = ROOT / "data" / "processed", ROOT / "artifacts"
 CONFIDENCE = 0.90
-PARAMS = dict(n_estimators=1500, learning_rate=0.04, num_leaves=127, min_child_samples=30,
-              subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0,
-              random_state=42, verbose=-1)
+PARAMS = {
+    "n_estimators": 1500,
+    "learning_rate": 0.04,
+    "num_leaves": 127,
+    "min_child_samples": 30,
+    "subsample": 0.8,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.8,
+    "reg_lambda": 1.0,
+    "random_state": 42,
+    "verbose": -1,
+}
 
 
-def mape(y, p): return float(np.mean(np.abs(y - p) / y))
+def mape(y, p):
+    return float(np.mean(np.abs(y - p) / y))
 
 
 def main():
@@ -45,7 +56,9 @@ def main():
     tr = tx[tx.month <= "2022-12-01"]
     cal = tx[(tx.month >= "2023-01-01") & (tx.month <= "2023-06-01")]
     te = tx[tx.month >= "2023-07-01"]
-    X = lambda d: as_frame(d, cats)
+
+    def X(d):
+        return as_frame(d, cats)
 
     model = lgb.LGBMRegressor(**PARAMS)
     model.fit(X(tr), tr.price_rel, categorical_feature=CATEGORICAL)
@@ -83,25 +96,32 @@ def main():
     }
 
     latest = idx.iloc[-1]
-    version = f"val-hdb-{datetime.now(timezone.utc):%Y%m%d}"
+    version = f"val-hdb-{datetime.now(UTC):%Y%m%d}"
     out = ART / version
     out.mkdir(parents=True, exist_ok=True)
     model.booster_.save_model(str(out / "model.txt"))
     bundle = {
-        "model_id": version, "task_type": "valuation", "property_segment": "hdb",
-        "algorithm": "LightGBM", "features": FEATURES, "categories": cats, "params": PARAMS,
+        "model_id": version,
+        "task_type": "valuation",
+        "property_segment": "hdb",
+        "algorithm": "LightGBM",
+        "features": FEATURES,
+        "categories": cats,
+        "params": PARAMS,
         "target": "resale_price / market_level_prev (SGD per sqm)",
         "conformal": {"method": "MAPIE SplitConformalRegressor, gamma score", "confidence_level": CONFIDENCE, "q": q},
         "market_level": {"month": f"{latest.month:%Y-%m}", "sgd_psm": float(latest.level_sgd_psm)},
         "data_period": {"start": f"{tx.month.min():%Y-%m}", "end": f"{tx.month.max():%Y-%m}", "sales": int(len(tx))},
-        "splits": {"train": [f"{tr.month.min():%Y-%m}", f"{tr.month.max():%Y-%m}"],
-                   "conformalize": [f"{cal.month.min():%Y-%m}", f"{cal.month.max():%Y-%m}"],
-                   "test": [f"{te.month.min():%Y-%m}", f"{te.month.max():%Y-%m}"]},
+        "splits": {
+            "train": [f"{tr.month.min():%Y-%m}", f"{tr.month.max():%Y-%m}"],
+            "conformalize": [f"{cal.month.min():%Y-%m}", f"{cal.month.max():%Y-%m}"],
+            "test": [f"{te.month.min():%Y-%m}", f"{te.month.max():%Y-%m}"],
+        },
         "metrics": metrics,
-        "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out / "bundle.json").write_text(json.dumps(bundle, indent=2))
-    (ART / "ACTIVE").write_text(version)   # the deployment pointer (MODEL_DEPLOYMENT in the manual)
+    (ART / "ACTIVE").write_text(version)  # the deployment pointer (MODEL_DEPLOYMENT in the manual)
     print(json.dumps(metrics, indent=2))
     print("published", version)
 

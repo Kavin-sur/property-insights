@@ -1,10 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource/schibsted-grotesk/400.css'
-import '@fontsource/schibsted-grotesk/500.css'
-import '@fontsource/schibsted-grotesk/600.css'
-import '@fontsource/newsreader/400.css'
-import '@fontsource/newsreader/500.css'
+import '@fontsource-variable/host-grotesk'
 import './index.css'
 import App from './App.jsx'
 

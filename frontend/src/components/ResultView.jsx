@@ -1,11 +1,6 @@
 import { Timeline, FactorBars, LockIcon } from './ui'
+import { seriesFor } from '../series'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
-
-const BASE = { color: 'var(--iris)', band: 'var(--iris-soft)' }
-const ALT = { color: 'var(--alt)', band: 'var(--alt-soft)' }
-
-export const seriesFor = (future) =>
-  future.map((s, i) => ({ name: s.scenario_name, ...(i === 0 ? BASE : ALT), points: s.horizons.filter((h) => h.available) }))
 
 export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onOutlook, onUpgrade }) {
   const today = result.estimated_price
@@ -15,6 +10,8 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
   const u = result.inputs_used
   const ob = result.model.outlook.backtest
   const premium = plan === 'premium'
+  const up = result.location.upcoming_mrt?.[0]
+  const bt = ob[String(h.years)] || ob['5']
 
   return (
     <>
@@ -22,6 +19,7 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
         <div>
           <h1 className="addr">{titleCase(u.address)}{u.postal_code ? `, Singapore ${u.postal_code}` : ''}</h1>
           <p className="spec">{flatLabel(u.flat_type)}, {u.floor_area_sqm} sqm, storey {storeyLabel(u.storey_range)}, {u.flat_model}, {Math.floor(u.remaining_lease_years)} years of lease left</p>
+          {up && <p className="spec">New MRT nearby: {up.name} ({up.line}) opens {up.opens}, {up.dist_km.toFixed(2)} km away. Included from that date.</p>}
 
           <p className="plab">Predicted price in {h.years} {h.years === 1 ? 'year' : 'years'} ({h.target}), baseline outlook</p>
           <p className="serif bigprice" aria-live="polite">{sgd(h.predicted_price)}</p>
@@ -78,7 +76,7 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
         <section>
           <h2 className="sec"><i className="dot" style={{ background: 'var(--iris)' }} />What changes it by year {h.years}</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            Two things move the price from today: the market under the baseline outlook ({h.market_change_pct >= 0 ? '+' : ''}{h.market_change_pct}%) and the shorter lease ({Math.floor(h.remaining_lease_years)} years left by then).
+            From today, the price moves with the market under the baseline outlook ({h.market_change_pct >= 0 ? '+' : ''}{h.market_change_pct}%) and the shorter lease ({Math.floor(h.remaining_lease_years)} years left by then){h.new_mrt ? <>, and gains from {h.new_mrt.name} station opening {h.new_mrt.opens}</> : null}.
           </p>
           <FactorBars items={h.breakdown} details={false} />
           {!premium && (
@@ -99,7 +97,7 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
         <section>
           <h2 className="sec"><i className="dot" style={{ background: 'var(--coral)' }} />How reliable this is</h2>
           <div className="kv"><b>±{Math.round(result.model.metrics.mape * 1000) / 10}%</b><span>typical error of today’s estimate on {result.model.metrics.test_sales.toLocaleString()} recent sales it had not seen</span></div>
-          <div className="kv"><b>±{ob[String(h.years)]?.mean_abs_error_pct ?? ob['5'].mean_abs_error_pct}%</b><span>typical error of the market outlook over {h.years} {h.years === 1 ? 'year' : 'years'}, tested on past years. A flat “no change” guess was {ob[String(h.years)]?.naive_mean_abs_error_pct}%, so treat the range as the main message.</span></div>
+          <div className="kv"><b>±{bt.mean_abs_error_pct}%</b><span>typical error of the market outlook over {h.years} {h.years === 1 ? 'year' : 'years'}, tested on forecasts made each quarter since 2005 without knowing the future economy. Assuming prices keep growing at their long-run average was off by {bt.average_growth_mean_abs_error_pct}%; assuming no change, {bt.no_change_mean_abs_error_pct}%.</span></div>
           <table className="tbl" style={{ marginTop: 6 }}>
             <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Recent sales in this block</caption>
             <thead><tr><th>Month</th><th>Storey</th><th className="r">Price</th></tr></thead>

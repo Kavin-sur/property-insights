@@ -6,12 +6,12 @@ Output : data/processed/transactions.pkl   one row per sale with all features
                                             floor-area range and highest recorded floor (used by the API)
          data/processed/market_index.csv    monthly market price level used to normalise prices
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,8 +28,10 @@ def market_index(tx: pd.DataFrame) -> pd.DataFrame:
     A sale in month m is normalised by the level of month m-1, so a model never uses
     information from the month it is predicting. A new estimate uses the latest month.
     """
-    monthly = tx.groupby("month").apply(lambda g: pd.Series({"psm_sum": (g.resale_price / g.floor_area_sqm).median(), "n": len(g)}),
-                                        include_groups=False)
+    monthly = tx.groupby("month").apply(
+        lambda g: pd.Series({"psm_sum": (g.resale_price / g.floor_area_sqm).median(), "n": len(g)}),
+        include_groups=False,
+    )
     monthly["level_sgd_psm"] = monthly["psm_sum"].rolling(3, min_periods=1).median()
     monthly = monthly.reset_index()[["month", "level_sgd_psm", "n"]]
     monthly["level_prev"] = monthly["level_sgd_psm"].shift(1).fillna(monthly["level_sgd_psm"].iloc[0])
@@ -57,32 +59,47 @@ def main():
     # distance features in batches, so memory stays low enough for small build machines (e.g. Render)
     parts = []
     for start in range(0, len(tx), CHUNK):
-        part = tx.iloc[start:start + CHUNK]
-        parts.append(pd.DataFrame(am.location_features(part.latitude.values, part.longitude.values, part.month.values),
-                                  index=part.index))
+        part = tx.iloc[start : start + CHUNK]
+        parts.append(
+            pd.DataFrame(
+                am.location_features(part.latitude.values, part.longitude.values, part.month.values), index=part.index
+            )
+        )
     tx = tx.join(pd.concat(parts))
 
     idx = market_index(tx)
     tx = tx.merge(idx[["month", "level_prev"]], on="month")
-    tx["price_rel"] = tx.resale_price / tx.level_prev   # model target: price relative to market level
+    tx["price_rel"] = tx.resale_price / tx.level_prev  # model target: price relative to market level
     tx = tx.sort_values("month").reset_index(drop=True)
 
     # one row per block: what the API needs to resolve an address and to limit the form to what exists there
     latest = tx.month.max()
     tx["storey_top"] = tx.storey_range.str.split(" TO ").str[1].astype(int)
-    blk = (tx.groupby("address")
-             .agg(block=("block", "first"), street_name=("street_name", "first"), town=("town", "first"),
-                  latitude=("latitude", "first"), longitude=("longitude", "first"),
-                  lease_commence_year=("lease_commence_date", lambda s: int(s.mode().iloc[0])),
-                  highest_floor_recorded=("storey_top", "max"), n_sales=("resale_price", "size"))
-             .reset_index())
+    blk = (
+        tx.groupby("address")
+        .agg(
+            block=("block", "first"),
+            street_name=("street_name", "first"),
+            town=("town", "first"),
+            latitude=("latitude", "first"),
+            longitude=("longitude", "first"),
+            lease_commence_year=("lease_commence_date", lambda s: int(s.mode().iloc[0])),
+            highest_floor_recorded=("storey_top", "max"),
+            n_sales=("resale_price", "size"),
+        )
+        .reset_index()
+    )
     per_type = {}
     for (a, ft), g in tx.groupby(["address", "flat_type"]):
         models = g.flat_model.value_counts()
         per_type.setdefault(a, {})[ft] = {
-            "flat_model": models.index[0], "models": models.index.tolist(),
-            "typical_area": float(g.floor_area_sqm.median()), "min_area": float(g.floor_area_sqm.min()),
-            "max_area": float(g.floor_area_sqm.max()), "n_sales": int(len(g))}
+            "flat_model": models.index[0],
+            "models": models.index.tolist(),
+            "typical_area": float(g.floor_area_sqm.median()),
+            "min_area": float(g.floor_area_sqm.min()),
+            "max_area": float(g.floor_area_sqm.max()),
+            "n_sales": int(len(g)),
+        }
     blk["flat_types"] = blk.address.map(per_type)
     postal = pd.read_csv(RAW / "hdb_block_postal_codes.csv", dtype={"postal_code": str})[["address", "postal_code"]]
     blk = blk.merge(postal, on="address", how="left")
