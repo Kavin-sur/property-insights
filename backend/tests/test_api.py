@@ -3,7 +3,6 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
-PREMIUM = {"X-Demo-Plan": "premium"}
 GOOD = {
     "property_type": "hdb",
     "address": "275 TAMPINES ST 22",
@@ -74,7 +73,15 @@ def test_premium_features_are_enforced_by_the_server():
     r = client.post("/api/predictions", json={**GOOD, "scenario": "higher_rates"})
     assert r.status_code == 403 and r.json()["code"] == "premium_required"
     assert client.get("/api/outlook", params={"scenario": "higher_rates"}).status_code == 403
-    p = client.post("/api/predictions", json={**GOOD, "scenario": "higher_rates"}, headers=PREMIUM).json()
+    # the old demo header no longer unlocks anything: the plan comes from the signed-in account
+    r = client.post("/api/predictions", json={**GOOD, "scenario": "higher_rates"}, headers={"X-Demo-Plan": "premium"})
+    assert r.status_code == 403
+    premium = TestClient(app)
+    premium.post("/api/auth/register", json={"name": "P", "email": "premium-api@example.com", "password": "secret-123"})
+    premium.post(
+        "/api/subscription", json={"request_key": "8d8f1c4e-0000-4000-8000-000000000001", "scenario": "succeed"}
+    )
+    p = premium.post("/api/predictions", json={**GOOD, "scenario": "higher_rates"}).json()
     base, high = p["future"]
     assert [h["years"] for h in base["horizons"]] == [1, 3, 5, 10]
     assert (

@@ -18,10 +18,51 @@ growth, interest rates, inflation, population, new housing supply and property c
 | Future outlook screen | Property timeline baseline vs scenario, factor breakdown, national HDB Resale Price Index history and forecast |
 | Home page and notes | Introduces the product with a live example flat, the comparison with other portals, data sources and three notes on the method (testing, new MRT stations, remaining lease) |
 | Prediction snapshots | Each prediction and its future rows (`future_prediction` table) are stored per anonymous guest session |
+| Accounts | Create an account, log in (with "keep me logged in"), log out, change password. Free, Premium and admin accounts |
+| Saved predictions | Estimates made while signed in belong to the account; guest estimates are claimed at sign-in with the same guest token. Saving adds a bookmark (optional label); reopening shows the exact saved figures; removing deletes only the bookmark |
+| Premium subscription | Plans page with a simulated payment (succeed, decline or service error; nothing is charged) and an idempotency key so a retry cannot pay twice. Premium comes from the active subscription; cancelling keeps it to the end of the paid period, and paying again resumes it |
+| Comparison (Premium) | Two or three towns by flat type (recent median price, price at today's level, price per sqm, sales, floor area, lease left, 3-year change, quarterly price chart), or two or three saved predictions side by side with the differences |
+| Summary report (Premium) | One-page PDF of a prediction: property, today's estimate and range, future prices and scenario, chart, factors, accuracy and limitations |
+| Admin page | Overview (accounts, saved predictions, data and models in use, admin log), accounts (change plan, role or status; disabling signs the user out), models (publish a trained version) |
 
-**Free and Premium in the demo:** there are no accounts in the prototype. The "Demo plan" switch in the
-navigation sends an `X-Demo-Plan: premium` header, and the server enforces the split (HTTP 403
-`premium_required` for locked scenarios). In the full system this comes from the user's subscription.
+## Accounts and roles
+
+| Account | Gets |
+|---|---|
+| No account | Today's price, 1/3/5-year baseline predictions, the outlook page, notes |
+| Free account | The above, plus saving, reopening and deleting predictions |
+| Premium | Also the 10-year prediction, every scenario, the full factor breakdown, comparisons and the PDF report |
+| Admin | Every Premium feature, plus the admin page |
+
+The server decides what each request gets from the signed-in account (HTTP 403 `premium_required` or `admin_required`);
+the interface only reflects it.
+
+**Tables** follow Section 9.2 of the Requirement Specification: `app_user`, `subscription`, `sim_payment`,
+`prediction` (with `claimed_at`), `future_prediction` and `saved_prediction`, with the same keys and rules
+(one active subscription per user, a succeeded payment must link to a subscription of the same user, a bookmark
+can only point at an estimate its user owns). Premium is never stored on the account: it is an active
+subscription whose period has not ended. Differences, because sign-in does not use Firebase here:
+`app_user.password_hash` replaces `firebase_uid`, and `user_session` replaces verified Firebase ID tokens.
+`app_user.status` and `admin_audit` support the keep-in-view admin user management.
+
+**The first admin** is created when the server starts, from environment variables. Set them before starting:
+
+```bash
+export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-strong-one' ADMIN_NAME='Site admin'
+```
+
+Admins can then make other accounts Premium or admin from the admin page.
+
+**Security**
+- Passwords: scrypt with a random salt per account; at least 8 characters with a letter and a number.
+- Sessions: a random 256-bit token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS); only its SHA-256 hash is stored.
+  Sessions last 12 hours, or 30 days with "keep me logged in". Changing a password signs out other devices.
+- Login: the same message for an unknown email and a wrong password; 5 failures per email (30 per client address)
+  in 15 minutes locks further tries for that window.
+- Cross-site requests: writes from another site's `Origin` are refused (HTTP 403 `cross_site_request`).
+- A saved prediction can only be read, compared, reported on or deleted by its owner; others get 404.
+- Admin changes are written to an audit log shown on the admin page. Admins cannot remove their own admin role or
+  disable themselves.
 
 ## How a future price is calculated
 
@@ -88,8 +129,9 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 14 API tests
-uvicorn app.main:app --port 8000                        # open http://localhost:8000 (API docs: /docs)
+pytest -q                                               # 36 API tests
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
+                                                        # open http://localhost:8000 (API docs: /docs)
 
 # Frontend development with hot reload (keep uvicorn running)
 cd ../frontend && npm install && npm run dev            # open http://localhost:5173
@@ -110,7 +152,12 @@ and click **Apply**. Keep `frontend/dist` in the repository.
 | Health check | `/api/health` |
 | Plan | `free` (512 MB; the running app uses about 270 MB) |
 
-The free service sleeps after 15 idle minutes and SQLite snapshots are cleared on each redeploy or restart.
+Set **ADMIN_EMAIL** and **ADMIN_PASSWORD** under the service's **Environment** tab (the Blueprint asks for them).
+
+The free service sleeps after 15 idle minutes, and its disk is not kept: **accounts and saved predictions are
+cleared on each redeploy or restart**, and the admin account is recreated from the environment variables. For data
+that lasts, attach a Render disk (paid) and point `APP_DB` at a file on it, or move the tables to PostgreSQL as in the
+full design.
 
 ## API
 
@@ -123,7 +170,16 @@ The free service sleeps after 15 idle minutes and SQLite snapshots are cleared o
 | GET | `/api/outlook?scenario=` | HDB Resale Price Index history and forecast with its 90% band |
 | GET | `/api/example` | The home page's example flat: baseline and slowdown predictions and its lease curve (not stored) |
 | POST | `/api/predictions` | Today's price and future prices. Body: `property_type`, `address`, `flat_type`, `floor_area_sqm`, `storey_range`, optional `flat_model`, `scenario` |
-| GET | `/api/predictions/{id}` | Read back a prediction (only for the guest session that made it) |
+| GET | `/api/predictions/{id}` | Read back a prediction (the guest session that made it, or the account that saved it) |
+| GET | `/api/predictions/{id}/report.pdf` | One-page PDF summary report (Premium) |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Accounts. Login body: `email`, `password`, `remember` |
+| GET | `/api/auth/me` | The signed-in account, or `null` |
+| POST | `/api/account/password` | Change password |
+| POST, GET | `/api/subscription`, `/api/subscription/cancel`, `/api/subscription/payments` | Simulated payment (`request_key` UUID, `scenario`: `succeed`, `decline` or `error`), cancellation, payment history |
+| POST, GET, PATCH, DELETE | `/api/saved`, `/api/saved/{id}` | Bookmark an estimate you own (optional `label`), list, relabel, remove the bookmark |
+| GET | `/api/towns`, `/api/compare/towns?town=&town=&flat_type=` | Town comparison (Premium) |
+| GET | `/api/compare/saved?id=&id=` | Saved prediction comparison (Premium) |
+| GET, PATCH, POST | `/api/admin/overview`, `/api/admin/users`, `/api/admin/users/{id}`, `/api/admin/models`, `/api/admin/models/activate` | Admin page (admins only) |
 | GET | `/api/health` | Active model IDs |
 
 Validation problems return `{code, message, field, suggestions}` so the form can point at the field.
@@ -134,7 +190,9 @@ Validation problems return `{code, message, field, suggestions}` so the form can
 |---|---|---|
 | HDB, condominium and landed | HDB only | URA private transaction data is not included |
 | OneMap search | Offline list of 9,576 HDB blocks with postal codes | No API key or network needed |
-| Accounts and subscriptions | Demo plan switch, enforced by the server | Accounts are out of scope |
+| Firebase Authentication | Accounts in the app's own database (scrypt hashes, server-side sessions) | No Firebase project or keys needed to run it |
+| Password reset by email | Change password while logged in | Needs an email service |
+| Admin data import, training and scenario editing | Admins publish already-trained model versions; data and training run through `pipeline/` | Training takes minutes and needs the raw data on the server |
 | PostgreSQL | SQLite with the same tables | Runs with no database server |
 | Highest floor from HDB property data | Highest floor recorded in resales since 2017 | Same data source as the model; a block's top floors may never have been sold |
 
@@ -157,12 +215,14 @@ Validation problems return `{code, message, field, suggestions}` so the form can
 ```
 backend/
   app/        main.py (routes), estimator.py (valuation, block limits, future prices), outlook.py (market model),
-              features.py, store.py, schemas.py
+              features.py, store.py (predictions, saved), accounts.py (accounts, sessions, plans, audit),
+              insights.py (town comparison), report.py (PDF report), schemas.py
   pipeline/   prepare_data.py, train.py, train_outlook.py, build_mrt_stations.py (optional: refreshes the station list)
   data/raw/   transaction, location, economic and postal code data
-  tests/      API tests
-frontend/     React (Vite); src/components: Home, Notes, PredictForm, AddressInput, ResultView, OutlookPage, art (illustrations
-              drawn from model output), ui, Footer; src/notes.js holds the three method notes
+  tests/      API tests (test_api.py: predictions; test_accounts.py: accounts, saving, comparison, report, admin)
+frontend/     React (Vite); src/components: Home, Notes, PredictForm, AddressInput, ResultView, OutlookPage, AccountPage,
+              SavedPage, ComparePage, PremiumPage, AdminPage, art (illustrations drawn from model output), ui, Footer;
+              src/notes.js holds the three method notes
 ```
 
 Predictions are indicative only and are not a formal valuation.

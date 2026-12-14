@@ -10,10 +10,10 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
   const [idx, setIdx] = useState({})
   const premium = plan === 'premium'
 
-  useEffect(() => { getScenarios(plan).then(setScenarios).catch(() => {}) }, [plan])
+  useEffect(() => { getScenarios().then(setScenarios).catch(() => {}) }, [plan])
   useEffect(() => {
     const want = ['baseline', ...(scenario !== 'baseline' ? [scenario] : [])]
-    want.forEach((c) => { if (!idx[c]) getOutlook(c, plan).then((d) => setIdx((s) => ({ ...s, [c]: d }))).catch(() => {}) })
+    want.forEach((c) => { if (!idx[c]) getOutlook(c).then((d) => setIdx((s) => ({ ...s, [c]: d }))).catch(() => {}) })
   }, [scenario, plan]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sel = scenarios.find((s) => s.code === scenario)
@@ -55,7 +55,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
       {!premium && (
         <div className="gate" style={{ marginTop: 18 }}>
           <p className="serif" style={{ margin: 0 }}>Scenarios, the 10-year prediction and the full factor split are part of Premium.</p>
-          <button className="pill dark" onClick={onUpgrade}>Switch to the Premium demo</button>
+          <button className="pill dark" onClick={onUpgrade}>See Premium</button>
         </div>
       )}
 

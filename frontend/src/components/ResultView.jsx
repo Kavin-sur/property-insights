@@ -2,7 +2,11 @@ import { Timeline, FactorBars, LockIcon } from './ui'
 import { seriesFor } from '../series'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
 
-export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onOutlook, onUpgrade }) {
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" /></svg>
+)
+
+export default function ResultView({ result, plan, user, horizon, setHorizon, onEdit, onOutlook, onUpgrade, onSave, onReport }) {
   const today = result.estimated_price
   const base = result.future[0]
   const h = base.horizons.find((x) => x.years === horizon) || base.horizons[0]
@@ -44,9 +48,16 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
           </div>
 
           <div className="acts">
+            <button className="pill primary" onClick={onSave} disabled={!!result.saved_at} aria-describedby="save-help">
+              {result.saved_at ? <><CheckIcon /> Saved</> : 'Save prediction'}
+            </button>
             <button className="pill dark" onClick={onOutlook}>Compare economic scenarios</button>
+            <button className="pill line" onClick={onReport}>Download report (PDF){!premium && <> <span className="lock"><LockIcon /> Premium</span></>}</button>
             <button className="pill line" onClick={onEdit}>Change the details</button>
           </div>
+          <p className="small" id="save-help" style={{ margin: '10px 0 0', color: '#2b2b28' }}>
+            {result.saved_at ? 'Saved to your account. Reopen it any time from Saved.' : user ? 'Saving keeps these exact figures in your account.' : 'Log in or create a free account to save this prediction.'}
+          </p>
         </div>
 
         <div>

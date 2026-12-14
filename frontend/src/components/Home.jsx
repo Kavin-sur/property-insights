@@ -176,7 +176,7 @@ export default function Home({ meta, onLookup }) {
         <div className="h-close field-coral">
           <div className="h-close-text">
           <h2 className="h-h2">See where your flat is heading</h2>
-          <p>It takes a postal code and a few seconds. The free plan covers today’s price and the next five years; switch the demo plan to Premium to try the 10-year view and every scenario.</p>
+          <p>It takes a postal code and a few seconds. The free plan covers today’s price and the next five years. A free account lets you save predictions, and Premium adds the 10-year view, every scenario, comparisons and PDF reports.</p>
           <div className="h-close-acts">
             <a className="pill dark" href="#/predict">Predict my flat</a>
             <a className="pill line" href="#/outlook">Explore the market outlook</a>

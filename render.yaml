@@ -12,3 +12,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.1
+      # The first admin account, created at start-up. Render asks for these values when the Blueprint is applied.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
