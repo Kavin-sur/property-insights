@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { sgd, sgdK } from '../api'
 
 export const LockIcon = () => (
@@ -46,7 +46,23 @@ export function HdbArt() {
 }
 
 // Diverging bars: blue raises the price, red lowers it. Text always carries the sign, so colour is not needed to read it.
-export function FactorBars({ items, max, details = true }) {
+// A small (i) button; its short explanation shows on hover, on keyboard focus or on tap. Escape hides it.
+export function InfoTip({ text, label }) {
+  const id = useId()
+  return (
+    <span className="itip">
+      <button type="button" className="itip-btn" aria-label={`What “${label}” means`} aria-describedby={id}
+        onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 6.2v3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /><circle cx="7" cy="4.2" r=".85" fill="currentColor" /></svg>
+      </button>
+      <span role="tooltip" id={id} className="itip-box">{text}</span>
+    </span>
+  )
+}
+
+// round: show amounts to the nearest S$1,000 (easier to read than exact SHAP dollars)
+// info: optional function giving a short explanation for a factor, shown by an (i) icon
+export function FactorBars({ items, max, details = true, round = false, info }) {
   const shown = items.filter((f) => Math.abs(f.effect_sgd) >= 500)
   const m = max || Math.max(...shown.map((f) => Math.abs(f.effect_sgd)), 1)
   if (!shown.length) return <p className="muted">No factor changes the price by more than S$500.</p>
@@ -56,7 +72,7 @@ export function FactorBars({ items, max, details = true }) {
         const up = f.effect_sgd >= 0
         return (
           <li key={f.name}>
-            <div className="fb-top"><span>{f.name}</span><b>{up ? '+' : '−'}{sgd(Math.abs(f.effect_sgd))}</b></div>
+            <div className="fb-top"><span>{f.name}{info && info(f) && <InfoTip text={info(f)} label={f.name} />}</span><b>{up ? '+' : '−'}{sgd(round ? Math.round(Math.abs(f.effect_sgd) / 1000) * 1000 : Math.abs(f.effect_sgd))}</b></div>
             <div className="fb-track" aria-hidden="true"><div className="fb-mid" /><div className={`fb-bar ${up ? 'up' : 'dn'}`} style={{ width: `${(Math.abs(f.effect_sgd) / m) * 50}%` }} /></div>
             {details && f.detail && <p>{f.detail}</p>}
           </li>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getTowns, compareTowns, listSaved, compareSaved, sgd, sgdK, titleCase, flatLabel, storeyLabel, dateLabel } from '../api'
 
-const COLORS = ['var(--blue)', 'var(--alt)', 'var(--ink)']
+// series colours: blue, coral and green, checked to stay distinct for colour-blind viewers
+const COLORS = ['var(--blue)', 'var(--alt)', '#1a9a74']
 const DEFAULT_TOWNS = ['TAMPINES', 'PUNGGOL']
 
 // Quarterly median resale price for each town, one line per town, labelled at the line end.
@@ -108,11 +109,195 @@ function TownsTab() {
   )
 }
 
+const YEAR_LABEL = (y) => (y === 0 ? 'Today' : `${y} ${y === 1 ? 'year' : 'years'}`)
+const nameOf = (r) => r.label || titleCase(r.address)
+const short = (t, n = 22) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
+const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`
+
+// Today's estimate and every predicted year for one saved prediction, in order.
+const pathOf = (r, years) => [
+  { y: 0, p: r.estimated_price, lo: r.lower_bound, hi: r.upper_bound },
+  ...years.filter((y) => r.future[String(y)]).map((y) => {
+    const f = r.future[String(y)]
+    return { y, p: f.predicted_price, lo: f.lower_bound, hi: f.upper_bound }
+  }),
+]
+
+// Predicted price from today to the last available year, one line per flat, with its 90% range shaded.
+// Hovering (or focusing) a year shows every flat's price for that year.
+function FutureChart({ rows, years, showRange }) {
+  const [hov, setHov] = useState(null)
+  const W = 1240, H = 360, L = 72, R = 200, T = 18, B = 36
+  const paths = rows.map((r) => pathOf(r, years))
+  const xsYears = [0, ...years]
+  const maxY = Math.max(...xsYears)
+  const vals = paths.flat().flatMap((d) => (showRange ? [d.lo, d.hi] : [d.p]))
+  const span = Math.max(...vals) - Math.min(...vals)
+  const step = [25000, 50000, 100000, 200000].find((s) => span / s <= 6) || 250000
+  const lo = Math.floor(Math.min(...vals) / step) * step, hi = Math.ceil(Math.max(...vals) / step) * step
+  const X = (y) => L + (y / maxY) * (W - L - R)
+  const Y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B)
+  const ticks = []
+  for (let v = lo; v <= hi; v += step) ticks.push(v)
+
+  // end labels, pushed apart so they never overlap
+  const ends = paths.map((d, i) => ({ i, y: Y(d.at(-1).p) })).sort((a, b) => a.y - b.y)
+  for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 38)
+  const endY = Object.fromEntries(ends.map((e) => [e.i, e.y]))
+
+  const tipLeft = hov === null ? 0 : (X(hov) / W) * 100
+  return (
+    <div className="cmp-chart" onMouseLeave={() => setHov(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="chart" role="img"
+        aria-label={`Predicted price over time. ${rows.map((r, i) => `${nameOf(r)}: ${sgd(r.estimated_price)} today, ${sgd(paths[i].at(-1).p)} in ${paths[i].at(-1).y} years`).join('. ')}`}>
+        {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="grid" /><text x={L - 10} y={Y(v) + 4} className="ax" textAnchor="end">{sgdK(v)}</text></g>)}
+        {xsYears.map((y) => <text key={y} x={X(y)} y={H - 10} className="ax" textAnchor="middle">{YEAR_LABEL(y)}</text>)}
+        {showRange && paths.map((d, i) => (
+          <path key={'b' + i} className="band" fill={COLORS[i]} fillOpacity="0.1"
+            d={`M${d.map((p) => `${X(p.y)},${Y(p.hi)}`).join('L')}L${[...d].reverse().map((p) => `${X(p.y)},${Y(p.lo)}`).join('L')}Z`} />
+        ))}
+        {hov !== null && <line x1={X(hov)} x2={X(hov)} y1={T} y2={H - B} className="cross" />}
+        {paths.map((d, i) => (
+          <g key={'l' + i}>
+            <polyline points={d.map((p) => `${X(p.y)},${Y(p.p)}`).join(' ')} fill="none" stroke={COLORS[i]} strokeWidth="2.4" strokeLinejoin="round" />
+            {d.map((p) => <circle key={p.y} cx={X(p.y)} cy={Y(p.p)} r={hov === p.y ? 6.5 : 4.5} fill={COLORS[i]} stroke="#fff" strokeWidth="2" />)}
+            <text x={X(d.at(-1).y) + 14} y={endY[i] - 2} className="dl" style={{ fill: 'var(--ink)' }}>{short(nameOf(rows[i]))}</text>
+            <text x={X(d.at(-1).y) + 14} y={endY[i] + 15} className="ax">{sgd(d.at(-1).p)}</text>
+          </g>
+        ))}
+        <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="base" />
+        {xsYears.map((y, k) => {
+          const a = k === 0 ? L - 20 : (X(xsYears[k - 1]) + X(y)) / 2
+          const z = k === xsYears.length - 1 ? W - R + 20 : (X(y) + X(xsYears[k + 1])) / 2
+          return (
+          <rect key={'h' + y} x={a} y={T} width={z - a} height={H - T - B} fill="transparent"
+            tabIndex={0} aria-label={`${YEAR_LABEL(y)}: ${rows.map((r, i) => `${nameOf(r)} ${sgd(paths[i].find((p) => p.y === y)?.p ?? 0)}`).join(', ')}`}
+            onMouseEnter={() => setHov(y)} onFocus={() => setHov(y)} onBlur={() => setHov(null)} />
+          )
+        })}
+      </svg>
+      {hov !== null && (
+        <div className="cmp-tip" style={{ left: `${tipLeft}%`, transform: `translateX(${tipLeft > 60 ? '-104%' : '4%'})` }}>
+          <b>{hov === 0 ? 'Today' : `In ${YEAR_LABEL(hov)}`}</b>
+          {rows.map((r, i) => {
+            const p = paths[i].find((d) => d.y === hov)
+            return p && (
+              <div key={r.prediction_id} className="cmp-tip-row">
+                <i className="dot" style={{ background: COLORS[i] }} />
+                <span>{short(nameOf(r), 26)}</span>
+                <span className="v">{sgd(p.p)}</span>
+                <span className="rg">{sgdK(p.lo)}–{sgdK(p.hi)}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// One card per flat: today's price, the furthest prediction, growth, and what it does best.
+function GlanceCards({ rows, lastY }) {
+  const gain = (r) => (r.future[String(lastY)] ? (r.future[String(lastY)].predicted_price / r.estimated_price - 1) * 100 : null)
+  const win = (f, better) => {
+    const v = rows.map(f)
+    if (v.some((x) => x == null)) return -1
+    const top = better === 'low' ? Math.min(...v) : Math.max(...v)
+    return v.filter((x) => x === top).length === 1 ? v.indexOf(top) : -1
+  }
+  // only call out a gain that is clearly bigger: at least 1 percentage point ahead of the next flat
+  const gainWin = () => {
+    const g = rows.map(gain)
+    if (g.some((x) => x == null)) return -1
+    const order = [...g].sort((a, b) => b - a)
+    return order[0] - order[1] >= 1 ? g.indexOf(order[0]) : -1
+  }
+  const badges = [
+    [win((r) => r.estimated_price, 'low'), 'Lowest price today'],
+    [gainWin(), 'Biggest predicted gain'],
+    [win((r) => r.price_psm, 'low'), 'Lowest price per sqm'],
+    [win((r) => Math.floor(r.remaining_lease_years), 'high'), 'Most lease left'],
+    [win((r) => r.dist_mrt_km, 'low'), 'Nearest MRT'],
+  ]
+  return (
+    <div className="glance" style={{ gridTemplateColumns: `repeat(${rows.length}, 1fr)` }}>
+      {rows.map((r, i) => {
+        const g = gain(r)
+        const f = r.future[String(lastY)]
+        const yearly = g == null ? null : (Math.pow(1 + g / 100, 1 / lastY) - 1) * 100
+        return (
+          <div key={r.prediction_id} className="glance-card" style={{ borderTopColor: COLORS[i] }}>
+            <p className="glance-name"><i className="dot" style={{ background: COLORS[i] }} />{nameOf(r)}</p>
+            <p className="fine" style={{ margin: '2px 0 14px' }}>{flatLabel(r.flat_type)}, {r.floor_area_sqm} sqm · {titleCase(r.town || '')}</p>
+            <div className="glance-figs">
+              <div><span>Today</span><b>{sgdK(r.estimated_price)}</b></div>
+              {f && <div><span>In {YEAR_LABEL(lastY)}</span><b>{sgdK(f.predicted_price)}</b></div>}
+            </div>
+            {g != null && (
+              <p className={`glance-gain ${g >= 0 ? 'up' : 'dn'}`}>{pct(g)} <span>about {pct(yearly)} a year</span></p>
+            )}
+            <div className="badges">
+              {badges.filter(([w]) => w === i).map(([, t]) => <span key={t} className="badge">{t}</span>)}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// The three factors that move each flat's price most, as bars on a shared scale.
+function FactorBars({ rows }) {
+  const max = Math.max(1, ...rows.flatMap((r) => r.top_factors.map((f) => Math.abs(f.effect_sgd))))
+  return (
+    <div className="glance" style={{ gridTemplateColumns: `repeat(${rows.length}, 1fr)`, gap: 32 }}>
+      {rows.map((r, i) => (
+        <div key={r.prediction_id}>
+          <p className="glance-name" style={{ fontSize: 15 }}><i className="dot" style={{ background: COLORS[i] }} />{short(nameOf(r), 30)}</p>
+          <ul className="fbars">
+            {r.top_factors.map((f) => (
+              <li key={f.name}>
+                <div className="fb-top"><span>{f.name}</span><b>{f.effect_sgd >= 0 ? '+' : '−'}{sgdK(Math.abs(f.effect_sgd))}</b></div>
+                <div className="fb-track"><span className="fb-mid" /><span className={`fb-bar ${f.effect_sgd >= 0 ? 'up' : 'dn'}`} style={{ width: `calc(${(Math.abs(f.effect_sgd) / max) * 50}% - 2px)` }} /></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// A one-line takeaway in words, so the comparison can be understood without reading every number.
+function Takeaway({ rows, lastY }) {
+  const end = (r) => r.future[String(lastY)]?.predicted_price
+  if (rows.length === 2) {
+    const [a, b] = rows
+    const cheap = a.estimated_price <= b.estimated_price ? a : b
+    const dear = cheap === a ? b : a
+    const gapNow = dear.estimated_price - cheap.estimated_price
+    if (end(a) == null || end(b) == null) return null
+    const gapLater = end(dear) - end(cheap)
+    const trend = Math.abs(gapLater) < 1000 ? 'about the same price'
+      : gapLater > 0 ? `${sgd(gapLater)} apart, ${gapLater > gapNow ? 'a wider' : 'a narrower'} gap`
+        : `${sgd(-gapLater)} more for ${nameOf(cheap)}, which overtakes it`
+    return (
+      <p className="takeaway"><b>{nameOf(cheap)}</b> is {sgd(gapNow)} cheaper today than <b>{nameOf(dear)}</b>. In {YEAR_LABEL(lastY)} they are predicted to be {trend}.</p>
+    )
+  }
+  const now = rows.map((r) => r.estimated_price), later = rows.map(end)
+  if (later.some((x) => x == null)) return null
+  return (
+    <p className="takeaway">Today these flats range from <b>{sgd(Math.min(...now))}</b> to <b>{sgd(Math.max(...now))}</b>. In {YEAR_LABEL(lastY)} they are predicted to range from <b>{sgd(Math.min(...later))}</b> to <b>{sgd(Math.max(...later))}</b>.</p>
+  )
+}
+
 function SavedTab({ ids }) {
   const [items, setItems] = useState(null)
   const [picked, setPicked] = useState(ids)
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(null)
+  const [rangeChoice, setRangeChoice] = useState(null)
 
   useEffect(() => {
     listSaved().then((xs) => {
@@ -137,13 +322,19 @@ function SavedTab({ ids }) {
   }
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 3 ? [...p, id] : p))
   const years = rows ? [1, 3, 5, 10].filter((y) => rows.some((r) => r.future[String(y)])) : []
+  const lastY = years.at(-1)
+  // ranges start on for two flats and off for three, where the shaded areas overlap too much to read
+  const showRange = rangeChoice ?? (rows?.length ?? 0) < 3
   const two = rows?.length === 2
   const diff = (a, b) => (a == null || b == null ? '—' : `${b - a >= 0 ? '+' : '−'}${sgd(Math.abs(b - a))}`)
-  const money = [
-    ['Estimated price today', (r) => r.estimated_price],
-    ['Price per sqm', (r) => r.price_psm],
-    ...years.map((y) => [`Predicted in ${y} ${y === 1 ? 'year' : 'years'}`, (r) => r.future[String(y)]?.predicted_price ?? null]),
-  ]
+  // the strongest value on a row gets a tint: lowest price, biggest value elsewhere
+  const best = (vals, better) => {
+    if (vals.some((v) => v == null)) return -1
+    const top = better === 'low' ? Math.min(...vals) : Math.max(...vals)
+    return vals.filter((v) => v === top).length === 1 ? vals.indexOf(top) : -1
+  }
+  const growth = (r, y) => (r.future[String(y)] ? (r.future[String(y)].predicted_price / r.estimated_price - 1) * 100 : null)
+  const cell = (r, i, w, content) => <td key={r.prediction_id} className={`r${i === w ? ' win' : ''}`}>{content}</td>
 
   return (
     <>
@@ -158,26 +349,59 @@ function SavedTab({ ids }) {
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {rows && (
-        <table className="tbl cmp">
-          <thead>
-            <tr><th />{rows.map((r, i) => <th key={r.prediction_id} className="r"><i className="dot" style={{ background: COLORS[i] }} /> {r.label || titleCase(r.address)}</th>)}{two && <th className="r">Difference</th>}</tr>
-          </thead>
-          <tbody>
-            <tr><td>Flat</td>{rows.map((r) => <td key={r.prediction_id} className="r">{flatLabel(r.flat_type)}, {r.floor_area_sqm} sqm</td>)}{two && <td />}</tr>
-            <tr><td>Storey</td>{rows.map((r) => <td key={r.prediction_id} className="r">{storeyLabel(r.storey_range)}</td>)}{two && <td />}</tr>
-            <tr><td>Town</td>{rows.map((r) => <td key={r.prediction_id} className="r">{titleCase(r.town || '')}</td>)}{two && <td />}</tr>
-            <tr><td>Lease left</td>{rows.map((r) => <td key={r.prediction_id} className="r">{Math.floor(r.remaining_lease_years)} years</td>)}{two && <td className="r">{Math.floor(rows[1].remaining_lease_years) - Math.floor(rows[0].remaining_lease_years)} years</td>}</tr>
-            <tr><td>Nearest MRT</td>{rows.map((r) => <td key={r.prediction_id} className="r">{r.nearest_mrt ? `${r.nearest_mrt.replace(' MRT Station', '')}, ${r.dist_mrt_km} km` : '—'}</td>)}{two && <td />}</tr>
-            {money.map(([label, f]) => (
-              <tr key={label} className="num"><td>{label}</td>{rows.map((r) => <td key={r.prediction_id} className="r">{f(r) == null ? '—' : sgd(f(r))}</td>)}{two && <td className="r">{diff(f(rows[0]), f(rows[1]))}</td>}</tr>
-            ))}
-            <tr><td>90% range today</td>{rows.map((r) => <td key={r.prediction_id} className="r">{sgdK(r.lower_bound)}–{sgdK(r.upper_bound)}</td>)}{two && <td />}</tr>
-            <tr><td>Biggest factor today</td>{rows.map((r) => <td key={r.prediction_id} className="r">{r.top_factors[0] ? `${r.top_factors[0].name} (${r.top_factors[0].effect_sgd >= 0 ? '+' : '−'}${sgdK(Math.abs(r.top_factors[0].effect_sgd))})` : '—'}</td>)}{two && <td />}</tr>
-            <tr><td>Saved</td>{rows.map((r) => <td key={r.prediction_id} className="r">{dateLabel(r.saved_at)}</td>)}{two && <td />}</tr>
-          </tbody>
-        </table>
+        <>
+          <Takeaway rows={rows} lastY={lastY} />
+          <GlanceCards rows={rows} lastY={lastY} />
+
+          <div className="cmp-head">
+            <h2 className="sec" style={{ margin: 0 }}><i className="dot" style={{ background: 'var(--lilac)' }} />Predicted price over time</h2>
+            <label className="cmp-toggle"><input type="checkbox" checked={showRange} onChange={(e) => setRangeChoice(e.target.checked)} /> Show 90% ranges</label>
+          </div>
+          <div className="cmp-scroll"><FutureChart rows={rows} years={years} showRange={showRange} /></div>
+          <p className="fine">Hover over a year to see every flat’s price and its 90% range. {showRange ? 'Shaded areas are the 90% ranges: they widen further ahead because the future is less certain.' : 'Tick “Show 90% ranges” to shade how sure each prediction is.'}</p>
+
+          <h2 className="sec" style={{ marginTop: 34 }}><i className="dot" style={{ background: 'var(--mint)' }} />What moves each price most</h2>
+          <FactorBars rows={rows} />
+
+          <h2 className="sec" style={{ marginTop: 34 }}><i className="dot" style={{ background: 'var(--sun)' }} />Side by side</h2>
+          <div className="cmp-scroll">
+          <table className="tbl cmp">
+            <thead>
+              <tr><th />{rows.map((r, i) => <th key={r.prediction_id} className="r"><i className="dot" style={{ background: COLORS[i] }} /> {nameOf(r)}</th>)}{two && <th className="r">Difference</th>}</tr>
+            </thead>
+            <tbody>
+              <tr className="grp"><td colSpan={rows.length + 1 + (two ? 1 : 0)}>The flat</td></tr>
+              <tr><td>Flat</td>{rows.map((r) => <td key={r.prediction_id} className="r">{flatLabel(r.flat_type)}, {r.floor_area_sqm} sqm</td>)}{two && <td className="r">{diff(rows[0].floor_area_sqm, rows[1].floor_area_sqm).replace('S$', '')} sqm</td>}</tr>
+              <tr><td>Storey</td>{rows.map((r) => <td key={r.prediction_id} className="r">{storeyLabel(r.storey_range)}</td>)}{two && <td />}</tr>
+              <tr><td>Town</td>{rows.map((r) => <td key={r.prediction_id} className="r">{titleCase(r.town || '')}</td>)}{two && <td />}</tr>
+              <tr><td>Lease left</td>{(() => { const w = best(rows.map((r) => Math.floor(r.remaining_lease_years)), 'high'); return rows.map((r, i) => cell(r, i, w, `${Math.floor(r.remaining_lease_years)} years`)) })()}{two && <td className="r">{Math.floor(rows[1].remaining_lease_years) - Math.floor(rows[0].remaining_lease_years)} years</td>}</tr>
+              <tr><td>Nearest MRT</td>{(() => { const w = best(rows.map((r) => r.dist_mrt_km), 'low'); return rows.map((r, i) => cell(r, i, w, r.nearest_mrt ? `${r.nearest_mrt.replace(' MRT Station', '')}, ${r.dist_mrt_km} km` : '—')) })()}{two && <td />}</tr>
+
+              <tr className="grp"><td colSpan={rows.length + 1 + (two ? 1 : 0)}>Price today</td></tr>
+              <tr className="num"><td>Estimated price</td>{(() => { const w = best(rows.map((r) => r.estimated_price), 'low'); return rows.map((r, i) => cell(r, i, w, sgd(r.estimated_price))) })()}{two && <td className="r">{diff(rows[0].estimated_price, rows[1].estimated_price)}</td>}</tr>
+              <tr><td>90% range</td>{rows.map((r) => <td key={r.prediction_id} className="r">{sgdK(r.lower_bound)}–{sgdK(r.upper_bound)}</td>)}{two && <td />}</tr>
+              <tr><td>Price per sqm</td>{(() => { const w = best(rows.map((r) => r.price_psm), 'low'); return rows.map((r, i) => cell(r, i, w, sgd(r.price_psm))) })()}{two && <td className="r">{diff(rows[0].price_psm, rows[1].price_psm)}</td>}</tr>
+
+              <tr className="grp"><td colSpan={rows.length + 1 + (two ? 1 : 0)}>Predicted prices</td></tr>
+              {years.map((y) => {
+                return (
+                  <tr key={y} className="num">
+                    <td>In {YEAR_LABEL(y)}</td>
+                    {rows.map((r, i) => {
+                      const f = r.future[String(y)]
+                      return cell(r, i, -1, f ? <>{sgd(f.predicted_price)}<span className={`chg ${growth(r, y) >= 0 ? 'up' : 'dn'}`}>{pct(growth(r, y))}</span></> : '—')
+                    })}
+                    {two && <td className="r">{diff(rows[0].future[String(y)]?.predicted_price, rows[1].future[String(y)]?.predicted_price)}</td>}
+                  </tr>
+                )
+              })}
+              <tr><td>Saved</td>{rows.map((r) => <td key={r.prediction_id} className="r">{dateLabel(r.saved_at)}</td>)}{two && <td />}</tr>
+            </tbody>
+          </table>
+          </div>
+          <p className="fine">Shaded cells show the lowest price, the lowest price per sqm, the most lease left and the nearest MRT. Percentages under predicted prices are the change from today’s estimate.{two && ' Difference is the second flat minus the first.'}</p>
+        </>
       )}
-      {two && <p className="fine">Difference is the second column minus the first.</p>}
     </>
   )
 }

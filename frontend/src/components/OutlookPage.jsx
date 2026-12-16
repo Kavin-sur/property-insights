@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Timeline, FactorBars, IndexChart, LockIcon } from './ui'
+import { factorInfo } from '../factorInfo'
 import { seriesFor } from '../series'
 import { getOutlook, getScenarios, sgd, titleCase, flatLabel } from '../api'
 
@@ -92,13 +93,13 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
             <div className="bd2">
               <div>
                 <p className="muted" style={{ marginTop: 0 }}>Baseline. Each bar is the change if that driver followed this path instead of staying neutral.</p>
-                <FactorBars items={hb.breakdown} details={false} />
+                <FactorBars items={hb.breakdown} details={false} info={factorInfo} />
               </div>
               <div>
                 {ha ? (
                   <>
                     <p className="muted" style={{ marginTop: 0 }}>{alt.scenario_name}.</p>
-                    <FactorBars items={ha.breakdown} details={false} max={Math.max(...[...hb.breakdown, ...ha.breakdown].map((f) => Math.abs(f.effect_sgd)))} />
+                    <FactorBars items={ha.breakdown} details={false} info={factorInfo} max={Math.max(...[...hb.breakdown, ...ha.breakdown].map((f) => Math.abs(f.effect_sgd)))} />
                   </>
                 ) : (
                   <p className="muted" style={{ marginTop: 0 }}>{premium ? 'Pick a scenario above to see its drivers next to the baseline.' : 'The free plan shows market growth and lease ageing. Premium splits the market part by driver.'}</p>

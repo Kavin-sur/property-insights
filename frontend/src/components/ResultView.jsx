@@ -1,10 +1,30 @@
 import { Timeline, FactorBars, LockIcon } from './ui'
 import { seriesFor } from '../series'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
+import { factorInfo } from '../factorInfo'
 
 const CheckIcon = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" /></svg>
 )
+
+const yearsLabel = (y) => `${y} ${y === 1 ? 'year' : 'years'}`
+const round1k = (v) => Math.round(v / 1000) * 1000
+
+// The five features that move today's estimate most, plus everything else in one line, so the list adds up.
+function todayFactors(result) {
+  const top = result.factors.slice(0, 5)
+  const rest = result.factors.slice(5).reduce((a, f) => a + f.effect_sgd, 0)
+  return Math.abs(rest) >= 500 ? [...top, { name: 'All other features', effect_sgd: rest, detail: 'Location within the town, schools, malls and the rest, combined' }] : top
+}
+
+// The steps from today's estimate to the prediction, named in plain words.
+function futureSteps(h) {
+  return h.breakdown.map((b) => {
+    if (b.key === 'market') return { ...b, name: `Market growth (${h.market_change_pct >= 0 ? '+' : ''}${h.market_change_pct}% for HDB flats)` }
+    if (b.key === 'ageing') return { ...b, name: `Shorter lease (${Math.floor(h.remaining_lease_years)} years left by then)` }
+    return b
+  })
+}
 
 export default function ResultView({ result, plan, user, horizon, setHorizon, onEdit, onOutlook, onUpgrade, onSave, onReport }) {
   const today = result.estimated_price
@@ -16,6 +36,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
   const premium = plan === 'premium'
   const up = result.location.upcoming_mrt?.[0]
   const bt = ob[String(h.years)] || ob['5']
+  const mapePct = Math.round(result.model.metrics.mape * 1000) / 10
 
   return (
     <>
@@ -25,12 +46,19 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           <p className="spec">{flatLabel(u.flat_type)}, {u.floor_area_sqm} sqm, storey {storeyLabel(u.storey_range)}, {u.flat_model}, {Math.floor(u.remaining_lease_years)} years of lease left</p>
           {up && <p className="spec">New MRT nearby: {up.name} ({up.line}) opens {up.opens}, {up.dist_km.toFixed(2)} km away. Included from that date.</p>}
 
-          <p className="plab">Predicted price in {h.years} {h.years === 1 ? 'year' : 'years'} ({h.target}), baseline outlook</p>
+          <div className="now-strip">
+            <span>Worth today</span><b>{sgd(today)}</b>
+            <span className="now-rng">likely {sgdK(result.lower_bound)} to {sgdK(result.upper_bound)}</span>
+          </div>
+
+          <p className="plab">Predicted price in {yearsLabel(h.years)} ({h.target})</p>
           <p className="serif bigprice" aria-live="polite">{sgd(h.predicted_price)}</p>
           <p className="change" style={{ margin: 0 }}>
-            <b>{change >= 0 ? '+' : '−'}{sgd(Math.abs(change))}</b> ({change >= 0 ? '+' : '−'}{Math.abs((change / today) * 100).toFixed(1)}%) compared with today’s {sgd(today)}
+            <b>{change >= 0 ? 'Up' : 'Down'} {sgd(Math.abs(change))}</b> ({change >= 0 ? '+' : '−'}{Math.abs((change / today) * 100).toFixed(1)}%) from today
           </p>
-          <p className="small" style={{ margin: '4px 0 0' }}>90% range {sgd(h.lower_bound)} to {sgd(h.upper_bound)}</p>
+          <p className="small" style={{ margin: '4px 0 0' }}>
+            Most likely between <b>{sgd(h.lower_bound)}</b> and <b>{sgd(h.upper_bound)}</b> (a 9 in 10 chance). Assumes the economy follows its usual path.
+          </p>
 
           <div className="field" style={{ margin: '22px 0 0' }}>
             <span className="lab" id="hz-lab" style={{ color: '#2b2b28' }}>Show the prediction for</span>
@@ -40,7 +68,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
                 return (
                   <button key={y} type="button" aria-pressed={h.years === y} disabled={!ok} onClick={() => setHorizon(y)}
                     title={ok ? undefined : 'The 10-year prediction is part of Premium'}>
-                    {y} {y === 1 ? 'year' : 'years'}{!ok && <> <LockIcon /></>}
+                    {yearsLabel(y)}{!ok && <> <LockIcon /></>}
                   </button>
                 )
               })}
@@ -62,57 +90,67 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
 
         <div>
           <div className="key" aria-hidden="true">
-            <span><i className="dk" /> Today</span><span><i className="ln" /> Baseline prediction</span><span><i className="sq" /> 90% range</span>
+            <span><i className="dk" /> Today</span><span><i className="ln" /> Predicted price</span><span><i className="sq" /> Likely range (9 in 10)</span>
           </div>
           <Timeline today={today} series={seriesFor([base])} lockedTen={!premium} onUnlock={onUpgrade} />
           <div className="hz">
-            {[1, 3, 5, 10].map((y) => base.horizons.find((x) => x.years === y) || { years: y, available: false }).map((x) => (
-              <div key={x.years}>
-                <span className="small">{x.years} {x.years === 1 ? 'year' : 'years'}</span>
-                {x.available ? (
-                  <>
-                    <b>{sgdK(x.predicted_price)}</b>
-                    <span className="rng">{sgdK(x.lower_bound)}–{sgdK(x.upper_bound)}</span>
-                  </>
-                ) : (
-                  <><b style={{ color: 'rgba(0,0,0,.3)' }}>S$—</b><button className="lock unlock" onClick={onUpgrade}><LockIcon /> Premium</button></>
-                )}
+            {[1, 3, 5, 10].map((y) => base.horizons.find((x) => x.years === y) || { years: y, available: false }).map((x) => (x.available ? (
+              <button key={x.years} type="button" className={`hz-cell${x.years === h.years ? ' on' : ''}`} onClick={() => setHorizon(x.years)}
+                aria-pressed={x.years === h.years} aria-label={`Show the ${yearsLabel(x.years)} prediction, ${sgd(x.predicted_price)}`}>
+                <span className="small">In {yearsLabel(x.years)}</span>
+                <b>{sgdK(x.predicted_price)}</b>
+                <span className="rng">likely {sgdK(x.lower_bound)}–{sgdK(x.upper_bound)}</span>
+              </button>
+            ) : (
+              <div key={x.years} className="hz-cell">
+                <span className="small">In {yearsLabel(x.years)}</span>
+                <b style={{ color: 'rgba(0,0,0,.3)' }}>S$—</b>
+                <button className="lock unlock" onClick={onUpgrade}><LockIcon /> Premium</button>
               </div>
-            ))}
+            )))}
           </div>
+          <p className="small hz-note">The shaded band shows where the price will most likely be. It widens further ahead because the future is less certain.</p>
         </div>
       </section>
 
       <div className="cols3">
         <section>
-          <h2 className="sec"><i className="dot" style={{ background: 'var(--iris)' }} />What changes it by year {h.years}</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            From today, the price moves with the market under the baseline outlook ({h.market_change_pct >= 0 ? '+' : ''}{h.market_change_pct}%) and the shorter lease ({Math.floor(h.remaining_lease_years)} years left by then){h.new_mrt ? <>, and gains from {h.new_mrt.name} station opening {h.new_mrt.opens}</> : null}.
-          </p>
-          <FactorBars items={h.breakdown} details={false} />
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--sun)', outline: '1.5px solid #000' }} />Why it’s worth {sgdK(today)} today</h2>
+          <p className="muted" style={{ marginTop: 0 }}>A typical HDB flat sells for about <b>{sgd(round1k(result.baseline_price))}</b>. These features make this flat worth more or less. Hover over or tap <span className="itip-hint" aria-hidden="true">ⓘ</span> to see what each one means.</p>
+          <FactorBars items={todayFactors(result)} round info={factorInfo} />
+          <div className="sumline"><span>This flat today</span><b>{sgd(today)}</b></div>
+          <p className="small" style={{ margin: '6px 0 0' }}>Most likely between {sgd(result.lower_bound)} and {sgd(result.upper_bound)}, at {result.market_level.label} prices.</p>
+        </section>
+
+        <section>
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--iris)' }} />How it gets to {sgdK(h.predicted_price)} in {yearsLabel(h.years)}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Starting from today’s <b>{sgd(today)}</b>, two things change the price{h.new_mrt ? ', plus a new MRT station' : ''}:</p>
+          <FactorBars items={futureSteps(h)} details={false} round info={factorInfo} />
+          <div className="sumline"><span>Predicted in {yearsLabel(h.years)}</span><b>{sgd(h.predicted_price)}</b></div>
+          {h.new_mrt && <p className="small" style={{ margin: '6px 0 0' }}>Includes the gain from {h.new_mrt.name} station opening {h.new_mrt.opens}.</p>}
           {!premium && (
             <p className="small" style={{ marginTop: 14 }}>
-              Premium splits the market change into GDP, interest rates, inflation, population, supply and cooling measures.{' '}
+              Premium shows what drives the market growth: GDP, interest rates, inflation, population, supply and cooling measures.{' '}
               <button className="lock" style={{ border: 0, cursor: 'pointer' }} onClick={onUpgrade}><LockIcon /> Try Premium</button>
             </p>
           )}
         </section>
 
         <section>
-          <h2 className="sec"><i className="dot" style={{ background: 'var(--sun)', outline: '1.5px solid #000' }} />What sets today’s price</h2>
-          <div className="kv"><b>{sgd(today)}</b><span>Today’s estimate at the {result.market_level.label} market level. 90% range {sgd(result.lower_bound)} to {sgd(result.upper_bound)}.</span></div>
-          <p className="muted" style={{ marginTop: 0 }}>Starting from the average flat ({sgdK(result.baseline_price)}), these features move the estimate most:</p>
-          <FactorBars items={result.factors.slice(0, 6)} />
-        </section>
-
-        <section>
-          <h2 className="sec"><i className="dot" style={{ background: 'var(--coral)' }} />How reliable this is</h2>
-          <div className="kv"><b>±{Math.round(result.model.metrics.mape * 1000) / 10}%</b><span>typical error of today’s estimate on {result.model.metrics.test_sales.toLocaleString()} recent sales it had not seen</span></div>
-          <div className="kv"><b>±{bt.mean_abs_error_pct}%</b><span>typical error of the market outlook over {h.years} {h.years === 1 ? 'year' : 'years'}, tested on forecasts made each quarter since 2005 without knowing the future economy. Assuming prices keep growing at their long-run average was off by {bt.average_growth_mean_abs_error_pct}%; assuming no change, {bt.no_change_mean_abs_error_pct}%.</span></div>
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Recent sales in this block</caption>
+          <h2 className="sec"><i className="dot" style={{ background: 'var(--coral)' }} />How far to trust it</h2>
+          <div className="kv">
+            <b>Within {mapePct}%</b>
+            <span><b className="kv-lab">Today’s estimate</b> is usually this close, about ±{sgdK(today * mapePct / 100)} for this flat. Tested on {result.model.metrics.test_sales.toLocaleString()} recent sales the model had not seen.</span>
+          </div>
+          <div className="kv">
+            <b>Within {bt.mean_abs_error_pct}%</b>
+            <span><b className="kv-lab">The {h.years}-year prediction</b> is usually this close, about ±{sgdK(h.predicted_price * bt.mean_abs_error_pct / 100)}. Tested on forecasts made every quarter since 2005. Simple guesses did worse: {bt.average_growth_mean_abs_error_pct}% off assuming average growth, {bt.no_change_mean_abs_error_pct}% assuming no change.</span>
+          </div>
+          <table className="tbl nowrap" style={{ marginTop: 6 }}>
+            <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Recent sales of the same flat type in this block, at the price paid then</caption>
             <thead><tr><th>Month</th><th>Storey</th><th className="r">Price</th></tr></thead>
             <tbody>
+              <tr className="you"><td>Today (estimate)</td><td>{storeyLabel(u.storey_range)}</td><td className="r">{sgd(today)}</td></tr>
               {result.comparables.slice(0, 4).map((c, i) => (
                 <tr key={i}><td>{c.month}</td><td>{storeyLabel(c.storey_range)}</td><td className="r">{sgd(c.resale_price)}</td></tr>
               ))}

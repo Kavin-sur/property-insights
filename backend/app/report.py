@@ -33,6 +33,11 @@ IRIS_SOFT = colors.HexColor("#c9ceff")
 ALT = colors.HexColor("#f2552e")
 ALT_SOFT = colors.HexColor("#ffc9b8")
 SUN = colors.HexColor("#ffee52")
+# good and bad signs: green adds to the price (or did better), red takes it down (or did worse)
+GOOD = colors.HexColor("#1b8049")
+GOOD_SOFT = colors.HexColor("#e1f4e8")
+BAD = colors.HexColor("#c8372a")
+BAD_SOFT = colors.HexColor("#fde4df")
 
 S = {
     "h1": ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=17, leading=21, textColor=INK),
@@ -44,6 +49,35 @@ S = {
     "big": ParagraphStyle("big", fontName="Helvetica-Bold", fontSize=24, leading=27, textColor=INK),
     "label": ParagraphStyle("label", fontName="Helvetica", fontSize=8, leading=10, textColor=INK2),
     "cell": ParagraphStyle("cell", fontName="Helvetica", fontSize=8.2, leading=10.2, textColor=INK),
+    "help": ParagraphStyle("help", fontName="Helvetica", fontSize=6.8, leading=8.4, textColor=INK2),
+    "lead": ParagraphStyle("lead", fontName="Helvetica", fontSize=9.6, leading=13.2, textColor=INK),
+    "num": ParagraphStyle("num", fontName="Helvetica-Bold", fontSize=8.4, leading=10.2, textColor=INK, alignment=2),
+}
+
+# One-line meaning of each factor, printed under its name (the website shows a longer version on hover).
+FACTOR_HELP = {
+    "Remaining lease": "Years left on the 99-year lease. Less lease, lower price.",
+    "Floor area": "Size of the flat. Bigger flats cost more.",
+    "Flat type": "Number of rooms, compared with flats of the same size.",
+    "Flat model": "The HDB design. Some are more sought after.",
+    "Storey level": "Higher floors usually sell for more.",
+    "Town": "Towns nearer the city or amenities cost more.",
+    "Exact location within the town": "Some parts of a town are more popular.",
+    "Distance to nearest MRT station": "Flats nearer an MRT usually sell for more.",
+    "Distance to the city centre": "Closer to Raffles Place usually costs more.",
+    "Distance to nearest shopping mall": "Being near a mall adds convenience.",
+    "Primary schools nearby": "Families pay more to live near schools.",
+    "All other features": "Everything else, combined.",
+    "market": "Where HDB prices as a whole are heading.",
+    "ageing": "One year less of lease each year lowers the value.",
+    "new_mrt": "A new station nearby adds about 2.1% once it opens.",
+    "gdp": "Faster economic growth raises incomes and prices.",
+    "cpi": "General price rises lift property prices too.",
+    "pop": "More people means more demand for homes.",
+    "rate": "Higher mortgage rates hold prices back.",
+    "supply": "More new HDB flats hold resale prices back.",
+    "cool": "Stamp duties and loan limits slow price rises.",
+    "trend": "Prices move back in line with incomes over time.",
 }
 
 
@@ -101,7 +135,8 @@ def _chart(today: float, futures: list[dict], width: float, height: float) -> Dr
         upper = [(X(0), Y(today))] + [(X(h["years"]), Y(h["upper_bound"])) for h in pts]
         lower = [(X(h["years"]), Y(h["lower_bound"])) for h in reversed(pts)]
         flat = [c for p in upper + lower for c in p]
-        d.add(Polygon(flat, fillColor=colors.Color(soft.red, soft.green, soft.blue, alpha=0.5), strokeColor=None))
+        d.add(Polygon(flat, fillColor=colors.Color(soft.red, soft.green, soft.blue, alpha=0.4), strokeColor=None))
+    label_y: list[float] = []
     for name, pts, col, _ in series:
         if not pts:
             continue
@@ -119,10 +154,15 @@ def _chart(today: float, futures: list[dict], width: float, height: float) -> Dr
                 )
             )
         last = pts[-1]
+        y = Y(last["predicted_price"]) - 3
+        for other_y in label_y:  # move a label that would overlap the one before it
+            if abs(y - other_y) < 10:
+                y = other_y - 10 if y <= other_y else other_y + 10
+        label_y.append(y)
         d.add(
             String(
                 X(last["years"]) + 6,
-                Y(last["predicted_price"]) - 3,
+                y,
                 name,
                 fontName="Helvetica-Bold",
                 fontSize=7.5,
@@ -140,9 +180,9 @@ def _table(rows: list[list], widths: list[float], header: bool = True, right_col
     style = [
         ("FONT", (0, 0), (-1, -1), "Helvetica", 8.2),
         ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]
@@ -152,6 +192,86 @@ def _table(rows: list[list], widths: list[float], header: bool = True, right_col
         style.append(("ALIGN", (c, 0), (c, -1), "RIGHT"))
     t.setStyle(TableStyle(style))
     return t
+
+
+def _hex(c) -> str:
+    return "#" + c.hexval()[2:]
+
+
+def coloured(n: float, text: str) -> str:
+    """Text in green for a rise, red for a fall."""
+    return f'<font color="{_hex(GOOD if n >= 0 else BAD)}">{text}</font>'
+
+
+def pct_change(new: float, old: float) -> float:
+    return (new / old - 1) * 100
+
+
+def _bar(value: float, biggest: float, width: float) -> Drawing:
+    """A bar from the centre line: green to the right for a rise, red to the left for a fall."""
+    d = Drawing(width, 9)
+    mid = width / 2
+    d.add(Line(0, 4.5, width, 4.5, strokeColor=LINE, strokeWidth=3))
+    length = (abs(value) / biggest) * (mid - 1) if biggest else 0
+    if length >= 0.5:
+        x = mid if value >= 0 else mid - length
+        d.add(
+            Polygon([x, 2, x + length, 2, x + length, 7, x, 7], fillColor=GOOD if value >= 0 else BAD, strokeColor=None)
+        )
+    d.add(Line(mid, 0, mid, 9, strokeColor=INK, strokeWidth=0.8))
+    return d
+
+
+def _steps(title: str, start: tuple[str, float], items: list[dict], end: tuple[str, float], width: float) -> Table:
+    """A running total: start value, each change with its bar and colour, then the result."""
+    items = [f for f in items if abs(f["effect_sgd"]) >= 500]  # leave out changes that round to nothing
+    biggest = max([abs(f["effect_sgd"]) for f in items] + [1])
+    wn, wb, wv = width * 0.52, width * 0.24, width * 0.24
+    rows = [[Paragraph(f"<b>{title}</b>", S["cell"]), "", ""]]
+    rows.append([Paragraph(start[0], S["cell"]), "", Paragraph(money(start[1]), S["num"])])
+    for f in items:
+        helptext = FACTOR_HELP.get(f.get("key", "")) or FACTOR_HELP.get(f["name"], "")
+        name = Paragraph(
+            f["name"] + (f'<br/><font size="6.8" color="{_hex(INK2)}">{helptext}</font>' if helptext else ""), S["cell"]
+        )
+        amount = Paragraph(coloured(f["effect_sgd"], signed(round(f["effect_sgd"], -3))), S["num"])
+        rows.append([name, _bar(f["effect_sgd"], biggest, wb - 8), amount])
+    rows.append([Paragraph(f"<b>{end[0]}</b>", S["cell"]), "", Paragraph(money(end[1]), S["num"])])
+    t = Table(rows, colWidths=[wn, wb, wv], hAlign="LEFT")
+    t.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
+                ("LINEABOVE", (0, -1), (-1, -1), 0.9, INK),
+                ("BACKGROUND", (0, -1), (-1, -1), WASH),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("SPAN", (0, 0), (-1, 0)),
+            ]
+        )
+    )
+    return t
+
+
+def _today_factors(snap: dict) -> list[dict]:
+    """The five biggest factors, plus everything else in one line, so the list adds up to the estimate."""
+    top = snap["factors"][:5]
+    rest = sum(f["effect_sgd"] for f in snap["factors"][5:])
+    return top + ([{"name": "All other features", "effect_sgd": rest}] if abs(rest) >= 500 else [])
+
+
+def _future_steps(h: dict) -> list[dict]:
+    out = []
+    for b in h["breakdown"]:
+        if b["key"] == "market":
+            b = {**b, "name": f"Market growth ({h['market_change_pct']:+.1f}% for HDB flats)"}
+        elif b["key"] == "ageing":
+            b = {**b, "name": f"Shorter lease ({int(h['remaining_lease_years'])} years left by then)"}
+        out.append(b)
+    return out
 
 
 def build_report(snap: dict, owner_name: str | None) -> bytes:
@@ -209,90 +329,158 @@ def build_report(snap: dict, owner_name: str | None) -> bytes:
     story.append(Paragraph(spec, S["body"]))
     prepared = f"Prepared {created:%-d %b %Y}" + (f" for {owner_name}" if owner_name else "")
     story.append(Paragraph(prepared + f". Prices are at the {snap['market_level']['label']} market level.", S["small"]))
-    story.append(Spacer(1, 6))
+    story.append(Spacer(1, 7))
 
-    # headline figures
+    # headline: today, the 5-year prediction and the change, with the change in green or red
     five = next((h for h in base["horizons"] if h["years"] == 5 and h.get("available")), None)
-    head = [
-        [Paragraph("Estimated price today", S["label"]), Paragraph("Predicted in 5 years (baseline)", S["label"])],
+    h5 = five or next((h for h in base["horizons"] if h.get("available")), None)
+    chg = h5["predicted_price"] - today if h5 else 0
+    cells = [
+        [
+            Paragraph("Worth today", S["label"]),
+            Paragraph(f"Predicted in {h5['years']} years" if h5 else "Predicted", S["label"]),
+            Paragraph("Change from today", S["label"]),
+        ],
         [
             Paragraph(money(today), S["big"]),
-            Paragraph(money(five["predicted_price"]) if five else "Not available", S["big"]),
+            Paragraph(money(h5["predicted_price"]) if h5 else "Not available", S["big"]),
+            Paragraph(coloured(chg, f"{pct_change(h5['predicted_price'], today):+.1f}%") if h5 else "", S["big"]),
         ],
         [
-            Paragraph(f"90% range {money(snap['lower_bound'])} to {money(snap['upper_bound'])}", S["small"]),
+            Paragraph(f"Most likely {money_k(snap['lower_bound'])} to {money_k(snap['upper_bound'])}", S["small"]),
             Paragraph(
-                f"{signed(five['predicted_price'] - today)} ({(five['predicted_price'] / today - 1) * 100:+.1f}%). "
-                f"90% range {money(five['lower_bound'])} to {money(five['upper_bound'])}"
-                if five
-                else "",
-                S["small"],
+                f"Most likely {money_k(h5['lower_bound'])} to {money_k(h5['upper_bound'])}" if h5 else "", S["small"]
             ),
+            Paragraph(coloured(chg, f"{'Up' if chg >= 0 else 'Down'} {money(abs(chg))}") if h5 else "", S["small"]),
         ],
     ]
-    ht = Table(head, colWidths=[W / 2, W / 2], hAlign="LEFT")
+    ht = Table(cells, colWidths=[W * 0.34, W * 0.34, W * 0.32], hAlign="LEFT")
     ht.setStyle(
         TableStyle(
             [
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 1),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                ("BACKGROUND", (0, 0), (1, -1), WASH),
+                ("BACKGROUND", (2, 0), (2, -1), GOOD_SOFT if chg >= 0 else BAD_SOFT),
+                ("LINEAFTER", (0, 0), (1, -1), 2, colors.white),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("TOPPADDING", (0, 1), (-1, -1), 1),
+                ("BOTTOMPADDING", (0, -1), (-1, -1), 7),
+                ("BOTTOMPADDING", (0, 0), (-1, -2), 1),
             ]
         )
     )
     story.append(ht)
+    story.append(Spacer(1, 5))
+    if h5:
+        story.append(
+            Paragraph(
+                f"<b>In short:</b> this flat is worth about {money(today)} today. If the economy follows its usual path, "
+                f"it is predicted to be worth {money(h5['predicted_price'])} in {h5['years']} years, "
+                f"{coloured(chg, ('up ' if chg >= 0 else 'down ') + money(abs(chg)))}. "
+                f"There is a 9 in 10 chance the price ends up between {money(h5['lower_bound'])} and {money(h5['upper_bound'])}.",
+                S["lead"],
+            )
+        )
+    story.append(
+        Paragraph(
+            f'<font color="{_hex(GOOD)}"><b>Green</b></font> means it adds to the price or did better; '
+            f'<font color="{_hex(BAD)}"><b>red</b></font> means it takes the price down or did worse.',
+            S["small"],
+        )
+    )
+
+    # what sets today's price, and how it gets to the prediction: running totals side by side
+    half = W / 2 - 4 * mm
+    tl = _steps(
+        "Why it is worth this today",
+        ("A typical HDB flat", round(snap["baseline_price"], -3)),
+        _today_factors(snap),
+        ("This flat today", today),
+        half,
+    )
+    right = (
+        _steps(
+            f"How it gets there in {h5['years']} years",
+            ("Worth today", today),
+            _future_steps(h5),
+            (f"Predicted in {h5['years']} years", h5["predicted_price"]),
+            half,
+        )
+        if h5
+        else Paragraph("", S["cell"])
+    )
+    two = Table([[tl, "", right]], colWidths=[half, 8 * mm, half], hAlign="LEFT")
+    two.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
+    )
+    story.append(Spacer(1, 7))
+    story.append(two)
 
     # chart and future price table
-    story.append(Paragraph("Predicted price over the next years", S["h2"]))
+    block = [Spacer(1, 4)]
+    block.append(Paragraph("Predicted price over the next years", S["h2"]))
     futures = [base] + ([other] if other else [])
-    story.append(_chart(today, futures, W, 50 * mm))
+    block.append(_chart(today, futures, W, 46 * mm))
     years = [1, 3, 5, 10]
-    rows = [["Scenario"] + [f"{y} {'year' if y == 1 else 'years'}" for y in years]]
+    rows = [["Scenario"] + [f"In {y} {'year' if y == 1 else 'years'}" for y in years]]
     for f in futures:
         hz = {h["years"]: h for h in f["horizons"]}
         cells = []
         for y in years:
             h = hz.get(y)
-            cells.append(
-                f"<b>{money_k(h['predicted_price'])}</b><br/>{money_k(h['lower_bound'])}-{money_k(h['upper_bound'])}"
-                if h and h.get("available")
-                else "Not included"
-            )
+            if h and h.get("available"):
+                p = pct_change(h["predicted_price"], today)
+                cells.append(
+                    f"<b>{money_k(h['predicted_price'])}</b> {coloured(p, f'{p:+.1f}%')}"
+                    f'<br/><font size="7" color="{_hex(INK2)}">likely {money_k(h["lower_bound"])}-{money_k(h["upper_bound"])}</font>'
+                )
+            else:
+                cells.append("Not included")
         rows.append([f["scenario_name"]] + cells)
-    story.append(_table(rows, [W * 0.28] + [W * 0.18] * 4))
+    block.append(_table(rows, [W * 0.24] + [W * 0.19] * 4))
     if other:
-        story.append(Spacer(1, 3))
-        story.append(Paragraph(f"<b>{other['scenario_name']}:</b> {other['description']}", S["small"]))
+        block.append(Spacer(1, 3))
+        block.append(Paragraph(f"<b>{other['scenario_name']}:</b> {other['description']}", S["small"]))
+    story.append(KeepTogether(block))
 
-    # factors, side by side
-    left = [[Paragraph("<b>What sets today’s price</b>", S["cell"]), ""]]
-    left.append([Paragraph("Average flat at this market level", S["cell"]), money(snap["baseline_price"])])
-    for f in snap["factors"][:6]:
-        left.append([Paragraph(f["name"], S["cell"]), signed(f["effect_sgd"])])
-    h5 = five or next((h for h in base["horizons"] if h.get("available")), None)
-    right = [[Paragraph(f"<b>What changes it by year {h5['years'] if h5 else 5} (baseline)</b>", S["cell"]), ""]]
-    for b in h5["breakdown"] if h5 else []:
-        right.append([Paragraph(b["name"], S["cell"]), signed(b["effect_sgd"])])
-    tl = _table(left, [W * 0.32, W * 0.15], header=False, right_cols=(1,))
-    tr = _table(right, [W * 0.33, W * 0.15], header=False, right_cols=(1,))
-    two = Table([[tl, tr]], colWidths=[W * 0.5, W * 0.5], hAlign="LEFT")
-    two.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    story.append(Spacer(1, 6))
-    story.append(two)
-
-    # reliability
-    rel = (
-        f"Today’s estimate: typical error {m['metrics']['mape'] * 100:.1f}% on {m['metrics']['test_sales']:,} recent sales "
-        f"the model had not seen; the 90% range held {m['metrics']['interval_observed_coverage'] * 100:.1f}% of the time. "
-        "Market outlook, tested on forecasts made every quarter since 2005: typical error "
-        + ", ".join(
-            f"{bt[k]['mean_abs_error_pct']}% at {k} {'year' if k == '1' else 'years'}"
-            for k in ("1", "3", "5", "10")
-            if k in bt
-        )
-        + "."
+    # reliability, compared with two simple guesses: green where our model did better
+    mt = m["metrics"]
+    rel_rows = [["How close it usually is", "Our model", "Guess: average growth", "Guess: no change"]]
+    rel_rows.append(
+        [
+            "Today's estimate",
+            Paragraph(f'<font color="{_hex(GOOD)}"><b>within {mt["mape"] * 100:.1f}%</b></font>', S["cell"]),
+            "-",
+            "-",
+        ]
     )
-    story.append(KeepTogether([Paragraph("How reliable this is", S["h2"]), Paragraph(rel, S["body"])]))
+    for k in ("1", "3", "5", "10"):
+        if k not in bt:
+            continue
+        b = bt[k]
+        ours = b["mean_abs_error_pct"]
+        rel_rows.append(
+            [
+                f"Prediction for {k} {'year' if k == '1' else 'years'}",
+                Paragraph(f'<font color="{_hex(GOOD)}"><b>within {ours}%</b></font>', S["cell"]),
+                Paragraph(f'<font color="{_hex(BAD)}">{b["average_growth_mean_abs_error_pct"]}% off</font>', S["cell"]),
+                Paragraph(f'<font color="{_hex(BAD)}">{b["no_change_mean_abs_error_pct"]}% off</font>', S["cell"]),
+            ]
+        )
+    rel = _table(rel_rows, [W * 0.31, W * 0.23, W * 0.23, W * 0.23])
+    rel_note = Paragraph(
+        f"Today's estimate was tested on {mt['test_sales']:,} recent sales the model had not seen; the likely range held "
+        f"{mt['interval_observed_coverage'] * 100:.1f}% of the time. Predictions were tested on forecasts made every quarter "
+        "since 2005 without knowing the future economy.",
+        S["small"],
+    )
+    story.append(KeepTogether([Paragraph("How far to trust it", S["h2"]), rel, Spacer(1, 3), rel_note]))
     notes = list(snap.get("limitations", [])) + list(u.get("warnings", []))
     notes.append(
         "Indicative estimate based on past sales and stated assumptions. Not a formal valuation, and not financial advice."
