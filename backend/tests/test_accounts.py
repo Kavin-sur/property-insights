@@ -250,6 +250,55 @@ def test_pdf_report_matches_the_prediction():
     assert other.get(f"/api/predictions/{p['prediction_id']}/report.pdf").status_code == 404
 
 
+def test_a_prediction_saved_on_free_gains_premium_details_after_upgrading():
+    c, _ = new_user()
+    free = c.post("/api/predictions", json=GOOD).json()
+    pid = free["prediction_id"]
+    c.post("/api/saved", json={"prediction_id": pid})
+    hz = {h["years"]: h for h in free["future"][0]["horizons"]}
+    assert not hz.get(10, {}).get("available") and free["access"]["plan"] == "free"
+    assert pay(c).status_code == 200
+    up = c.get(f"/api/predictions/{pid}").json()
+    uhz = {h["years"]: h for h in up["future"][0]["horizons"]}
+    assert up["access"]["plan"] == "premium" and uhz[10]["available"]
+    assert {b["key"] for b in uhz[5]["breakdown"]} - {"ageing", "new_mrt"} != {"market"}  # economic factors shown
+    for k in ("estimated_price", "lower_bound", "upper_bound", "prediction_id", "created_at"):  # saved figures kept
+        assert up[k] == free[k]
+    for y in (1, 3, 5):
+        assert uhz[y]["predicted_price"] == hz[y]["predicted_price"]
+    assert up["saved_at"]
+    import app.main as m
+
+    rows = m._conn.execute("SELECT horizon_years FROM future_prediction WHERE prediction_id = ?", (pid,)).fetchall()
+    assert sorted(r[0] for r in rows) == [1, 3, 5, 10]  # stored for good, not only shown
+    assert c.get(f"/api/predictions/{pid}/report.pdf").status_code == 200
+    other = c.post("/api/predictions", json={**GOOD, "storey_range": "10 TO 12"}).json()
+    c.post("/api/saved", json={"prediction_id": other["prediction_id"]})
+    rows = c.get("/api/compare/saved", params={"id": [pid, other["prediction_id"]]}).json()
+    assert all("10" in r["future"] for r in rows)
+
+
+def test_a_free_prediction_from_an_older_model_is_not_changed_on_upgrade():
+    c, _ = new_user()
+    pid = c.post("/api/predictions", json=GOOD).json()["prediction_id"]
+    c.post("/api/saved", json={"prediction_id": pid})
+    import json
+
+    import app.main as m
+
+    snap = json.loads(
+        m._conn.execute("SELECT response_snapshot FROM prediction WHERE prediction_id = ?", (pid,)).fetchone()[0]
+    )
+    snap["model"]["model_id"] = "val-hdb-20240101"  # as if it had been made with an earlier model
+    snap["estimated_price"] -= 4000
+    with m._conn:
+        m._conn.execute("UPDATE prediction SET response_snapshot = ? WHERE prediction_id = ?", (json.dumps(snap), pid))
+    pay(c)
+    r = c.get(f"/api/predictions/{pid}").json()
+    assert r["access"]["plan"] == "free" and r["access"]["premium_needs_new_prediction"]
+    assert r["estimated_price"] == snap["estimated_price"]  # the saved figures are never changed
+
+
 def test_compare_saved_predictions_and_towns():
     c, _ = new_user("premium")
     ids = []

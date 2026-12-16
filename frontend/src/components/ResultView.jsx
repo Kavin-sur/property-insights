@@ -26,7 +26,7 @@ function futureSteps(h) {
   })
 }
 
-export default function ResultView({ result, plan, user, horizon, setHorizon, onEdit, onOutlook, onUpgrade, onSave, onReport }) {
+export default function ResultView({ result, plan, user, horizon, setHorizon, onEdit, onRepredict, onOutlook, onUpgrade, onSave, onReport }) {
   const today = result.estimated_price
   const base = result.future[0]
   const h = base.horizons.find((x) => x.years === horizon) || base.horizons[0]
@@ -34,6 +34,10 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
   const u = result.inputs_used
   const ob = result.model.outlook.backtest
   const premium = plan === 'premium'
+  // saved on the Free plan before the model was updated, so the Premium parts cannot be added to it
+  const needsNew = premium && !!result.access?.premium_needs_new_prediction
+  const unlock = needsNew ? onRepredict : onUpgrade
+  const lockText = needsNew ? 'Predict again' : 'Premium'
   const up = result.location.upcoming_mrt?.[0]
   const bt = ob[String(h.years)] || ob['5']
   const mapePct = Math.round(result.model.metrics.mape * 1000) / 10
@@ -44,6 +48,12 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
         <div>
           <h1 className="addr">{titleCase(u.address)}{u.postal_code ? `, Singapore ${u.postal_code}` : ''}</h1>
           <p className="spec">{flatLabel(u.flat_type)}, {u.floor_area_sqm} sqm, storey {storeyLabel(u.storey_range)}, {u.flat_model}, {Math.floor(u.remaining_lease_years)} years of lease left</p>
+          {needsNew && (
+            <p className="repredict">
+              You saved this on the Free plan, and the model has been updated since, so the Premium details cannot be added to it.{' '}
+              <button className="pill dark" onClick={onRepredict}>Predict it again</button>
+            </p>
+          )}
           {up && <p className="spec">New MRT nearby: {up.name} ({up.line}) opens {up.opens}, {up.dist_km.toFixed(2)} km away. Included from that date.</p>}
 
           <div className="now-strip">
@@ -67,7 +77,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
                 const ok = base.horizons.some((x) => x.years === y && x.available)
                 return (
                   <button key={y} type="button" aria-pressed={h.years === y} disabled={!ok} onClick={() => setHorizon(y)}
-                    title={ok ? undefined : 'The 10-year prediction is part of Premium'}>
+                    title={ok ? undefined : needsNew ? 'Predict this flat again to see the 10-year prediction' : 'The 10-year prediction is part of Premium'}>
                     {yearsLabel(y)}{!ok && <> <LockIcon /></>}
                   </button>
                 )
@@ -92,7 +102,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           <div className="key" aria-hidden="true">
             <span><i className="dk" /> Today</span><span><i className="ln" /> Predicted price</span><span><i className="sq" /> Likely range (9 in 10)</span>
           </div>
-          <Timeline today={today} series={seriesFor([base])} lockedTen={!premium} onUnlock={onUpgrade} />
+          <Timeline today={today} series={seriesFor([base])} lockedTen={!premium || needsNew} onUnlock={unlock} lockLabel={lockText} />
           <div className="hz">
             {[1, 3, 5, 10].map((y) => base.horizons.find((x) => x.years === y) || { years: y, available: false }).map((x) => (x.available ? (
               <button key={x.years} type="button" className={`hz-cell${x.years === h.years ? ' on' : ''}`} onClick={() => setHorizon(x.years)}
@@ -105,7 +115,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
               <div key={x.years} className="hz-cell">
                 <span className="small">In {yearsLabel(x.years)}</span>
                 <b style={{ color: 'rgba(0,0,0,.3)' }}>S$—</b>
-                <button className="lock unlock" onClick={onUpgrade}><LockIcon /> Premium</button>
+                <button className="lock unlock" onClick={unlock}><LockIcon /> {lockText}</button>
               </div>
             )))}
           </div>
@@ -128,10 +138,10 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           <FactorBars items={futureSteps(h)} details={false} round info={factorInfo} />
           <div className="sumline"><span>Predicted in {yearsLabel(h.years)}</span><b>{sgd(h.predicted_price)}</b></div>
           {h.new_mrt && <p className="small" style={{ margin: '6px 0 0' }}>Includes the gain from {h.new_mrt.name} station opening {h.new_mrt.opens}.</p>}
-          {!premium && (
+          {(!premium || needsNew) && (
             <p className="small" style={{ marginTop: 14 }}>
               Premium shows what drives the market growth: GDP, interest rates, inflation, population, supply and cooling measures.{' '}
-              <button className="lock" style={{ border: 0, cursor: 'pointer' }} onClick={onUpgrade}><LockIcon /> Try Premium</button>
+              <button className="lock" style={{ border: 0, cursor: 'pointer' }} onClick={unlock}><LockIcon /> {needsNew ? 'Predict again' : 'Try Premium'}</button>
             </p>
           )}
         </section>

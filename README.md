@@ -129,7 +129,7 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 36 API tests
+pytest -q                                               # 38 API tests
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
                                                         # open http://localhost:8000 (API docs: /docs)
 

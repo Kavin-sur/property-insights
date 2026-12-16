@@ -541,3 +541,5 @@ select.inp { appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns=
 .itip-box::after { content: ''; position: absolute; left: 14px; top: 100%; border: 6px solid transparent; border-top-color: #000; }
 .itip:hover .itip-box, .itip:focus-within .itip-box { display: block; }
 .itip-hint { color: var(--ink3); }
+.repredict { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 0; padding: 10px 14px; background: rgba(255,255,255,.6); border-radius: 14px; font-size: 14px; max-width: 620px; }
+.repredict .pill { padding: 7px 14px; font-size: 14px; }

@@ -236,9 +236,26 @@ def create_prediction(
     return result | {"saved_at": None, "label": None}
 
 
+def load_prediction(prediction_id: str, request: Request, user: dict | None) -> dict | None:
+    """Load a stored estimate. For a Premium user, one made on the Free plan gains the Premium parts, saved for
+    good, as long as nothing it showed would change. Otherwise it is marked so the page can offer to predict again."""
+    snap = store.get(prediction_id, request.cookies.get(GUEST_COOKIE), user and user["user_id"])
+    if snap is None or not is_premium(user) or snap.get("access", {}).get("plan") != "free":
+        return snap
+    try:
+        up = estimator.premium_version(snap, PredictionRequest(**snap["request"]))
+    except ValidationProblem:  # the flat can no longer be predicted, for example after a data update
+        up = None
+    if up is None:
+        snap["access"]["premium_needs_new_prediction"] = True
+        return snap
+    store.upgrade_snapshot(prediction_id, up)
+    return up
+
+
 @app.get("/api/predictions/{prediction_id}")
 def get_prediction(prediction_id: str, request: Request, user: dict | None = Depends(current_user)):
-    snap = store.get(prediction_id, request.cookies.get(GUEST_COOKIE), user and user["user_id"])
+    snap = load_prediction(prediction_id, request, user)
     if snap is None:  # same answer whether it does not exist or belongs to someone else
         raise HTTPException(status_code=404, detail="Prediction not found.")
     return snap
@@ -246,7 +263,7 @@ def get_prediction(prediction_id: str, request: Request, user: dict | None = Dep
 
 @app.get("/api/predictions/{prediction_id}/report.pdf")
 def report(prediction_id: str, request: Request, user: dict = Depends(require_premium)):
-    snap = store.get(prediction_id, request.cookies.get(GUEST_COOKIE), user["user_id"])
+    snap = load_prediction(prediction_id, request, user)
     if snap is None:
         raise HTTPException(status_code=404, detail="Prediction not found.")
     pdf = build_report(snap, user["name"])
@@ -370,10 +387,12 @@ def compare_towns(
 
 
 @app.get("/api/compare/saved")
-def compare_saved(id: list[str] = Query(min_length=2, max_length=3), user: dict = Depends(require_premium)):
+def compare_saved(
+    request: Request, id: list[str] = Query(min_length=2, max_length=3), user: dict = Depends(require_premium)
+):
     out = []
     for pid in id:
-        snap = store.get(pid, None, user["user_id"])
+        snap = load_prediction(pid, request, user)
         if snap is None or not snap.get("saved_at"):
             raise HTTPException(status_code=404, detail="Saved prediction not found.")
         out.append(summary(snap, pid, snap["saved_at"], snap["label"]))

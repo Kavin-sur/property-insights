@@ -164,6 +164,52 @@ class PredictionStore:
                         ),
                     )
 
+    def upgrade_snapshot(self, prediction_id: str, resp: dict) -> None:
+        """Store the Premium version of a Free estimate. Saved figures are unchanged (checked by the estimator):
+        the stored response gains the 10-year prediction and the economic breakdown, and FUTURE_PREDICTION
+        gains the new horizons while the existing rows get the detailed breakdown."""
+        stored = {k: v for k, v in resp.items() if k not in ("request", "saved_at", "label")}
+        outlook = resp["model"]["outlook"]
+        now = datetime.now(UTC).isoformat()
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE prediction SET response_snapshot = ? WHERE prediction_id = ?",
+                (json.dumps(stored), prediction_id),
+            )
+            for f in resp["future"]:
+                for h in f["horizons"]:
+                    if not h.get("available"):
+                        continue
+                    done = self._conn.execute(
+                        "UPDATE future_prediction SET factor_contributions = ? WHERE prediction_id = ?"
+                        " AND scenario_code = ? AND horizon_years = ?",
+                        (json.dumps(h["breakdown"]), prediction_id, f["scenario"], h["years"]),
+                    ).rowcount
+                    if done:
+                        continue
+                    self._conn.execute(
+                        "INSERT INTO future_prediction (future_prediction_id, prediction_id, scenario_code, scenario_version,"
+                        " horizon_years, model_id, aged_value_sgd, market_change_pct, predicted_price_sgd, lower_bound_sgd,"
+                        " upper_bound_sgd, coverage_level, factor_contributions, created_at)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            str(uuid.uuid4()),
+                            prediction_id,
+                            f["scenario"],
+                            outlook["scenario_version"],
+                            h["years"],
+                            outlook["model_id"],
+                            h["aged_value"],
+                            h["market_change_pct"],
+                            h["predicted_price"],
+                            h["lower_bound"],
+                            h["upper_bound"],
+                            h["coverage_level"],
+                            json.dumps(h["breakdown"]),
+                            now,
+                        ),
+                    )
+
     def _purge_expired(self, now: datetime) -> None:
         """Guest estimates are kept for GUEST_TTL; drop older ones when new ones are written."""
         expired = "SELECT prediction_id FROM prediction WHERE user_id IS NULL AND guest_expires_at < ?"

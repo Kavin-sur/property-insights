@@ -62,6 +62,7 @@ function Manage({ user, onChanged, onTried }) {
       ) : (
         <p>Premium is active. It renews on <b>{dateLabel(user.plan_renews_at)}</b>.</p>
       )}
+      <p className="muted">Predictions you saved on the Free plan gain the 10-year price and the economic factors the next time you open them. Their saved figures stay the same.</p>
       {err && <p className="err" role="alert">{err}</p>}
       {!user.plan_ends_at && (confirm ? (
         <div className="confirm" role="group" aria-label="Confirm cancellation" style={{ justifyContent: 'flex-start' }}>

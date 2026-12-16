@@ -381,13 +381,6 @@ def build_report(snap: dict, owner_name: str | None) -> bytes:
                 S["lead"],
             )
         )
-    story.append(
-        Paragraph(
-            f'<font color="{_hex(GOOD)}"><b>Green</b></font> means it adds to the price or did better; '
-            f'<font color="{_hex(BAD)}"><b>red</b></font> means it takes the price down or did worse.',
-            S["small"],
-        )
-    )
 
     # what sets today's price, and how it gets to the prediction: running totals side by side
     half = W / 2 - 4 * mm

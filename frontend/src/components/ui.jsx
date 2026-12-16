@@ -85,7 +85,7 @@ export function FactorBars({ items, max, details = true, round = false, info }) 
 const niceStep = (span) => [25000, 50000, 100000, 200000, 250000, 500000].find((s) => span / s <= 6) || 1000000
 
 // Timeline from today to 10 years: one dashed line and range band per scenario, with hover tooltips.
-export function Timeline({ today, series, width = 640, height = 280, lockedTen = false, onUnlock }) {
+export function Timeline({ today, series, width = 640, height = 280, lockedTen = false, onUnlock, lockLabel = 'Premium' }) {
   const wrap = useRef(null)
   const [tip, setTip] = useState(null)
   const W = width, H = height, L = 64, R = lockedTen ? 64 : 150, T = 14, B = 34
@@ -133,8 +133,8 @@ export function Timeline({ today, series, width = 640, height = 280, lockedTen =
         {lockedTen && (
           <g>
             <line x1={X(10)} x2={X(10)} y1={T} y2={H - B} stroke="#000" strokeDasharray="3 4" opacity=".35" />
-            <g transform={`translate(${X(10) - 46},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
-              <rect width="92" height="30" rx="15" fill="var(--coral)" /><text x="46" y="20" textAnchor="middle" className="dl">Premium</text>
+            <g transform={`translate(${X(10) - (lockLabel.length > 8 ? 62 : 46)},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
+              <rect width={lockLabel.length > 8 ? 124 : 92} height="30" rx="15" fill="var(--coral)" /><text x={lockLabel.length > 8 ? 62 : 46} y="20" textAnchor="middle" className="dl">{lockLabel}</text>
             </g>
           </g>
         )}

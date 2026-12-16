@@ -551,6 +551,27 @@ class Estimator:
         cur.pop("_ctx")
         return cur
 
+    def premium_version(self, snap: dict, req) -> dict | None:
+        """The Premium version of an estimate saved on the Free plan: adds the 10-year prediction and the economic
+        factor breakdown. Returns None when the models or market level have changed since it was saved, because
+        the saved figures must never change; the user can predict the flat again instead."""
+        new = self.predict(req, [f["scenario"] for f in snap["future"]], True)
+        keys = ("estimated_price", "lower_bound", "upper_bound", "market_level")
+        if any(new[k] != snap[k] for k in keys) or new["model"]["model_id"] != snap["model"]["model_id"]:
+            return None
+        if any(new["model"]["outlook"][k] != snap["model"]["outlook"][k] for k in ("model_id", "scenario_version")):
+            return None
+        for old_f, new_f in zip(snap["future"], new["future"], strict=True):
+            fresh = {h["years"]: h for h in new_f["horizons"]}
+            for h in old_f["horizons"]:
+                if not h.get("available"):
+                    continue
+                n = fresh.get(h["years"])
+                same = n and all(n[k] == h[k] for k in ("target", "predicted_price", "lower_bound", "upper_bound"))
+                if not same:
+                    return None
+        return snap | {"future": new["future"], "access": new["access"], "limitations": new["limitations"]}
+
     def outlook_series(self, scenario: str) -> dict:
         f = self.outlook.forecast(scenario)
         bt = self.outlook.bundle["backtest"]

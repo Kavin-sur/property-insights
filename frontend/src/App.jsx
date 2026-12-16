@@ -157,6 +157,8 @@ export default function App() {
     const sc = plan === 'premium' ? scenario : 'baseline'
     if (plan !== 'premium') { setScenario('baseline'); if (horizon === 10) setHorizon(5) }
     if (payload && !result?.saved_at) run(payload, sc)
+    // a saved prediction keeps its figures; reloading it adds the Premium parts if it was made on the Free plan
+    else if (result?.saved_at && plan === 'premium') getPrediction(result.prediction_id).then(setResult).catch(() => {})
   }, [plan, user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = ({ payload: p, form: f }) => { setForm(f); setPrefill(null); setPayload(p); setScenario('baseline'); run(p, 'baseline', 'result') }
@@ -230,7 +232,7 @@ export default function App() {
         )}
         {page === 'result' && (
           <ResultView result={result} plan={plan} user={user} horizon={horizon} setHorizon={setHorizon}
-            onEdit={() => go('predict')} onOutlook={() => go('outlook')} onUpgrade={upgrade} onSave={onSave} onReport={onReport} />
+            onEdit={() => go('predict')} onRepredict={() => payload && run(payload, scenario)} onOutlook={() => go('outlook')} onUpgrade={upgrade} onSave={onSave} onReport={onReport} />
         )}
         {page === 'outlook' && (
           <OutlookPage result={result} plan={plan} horizon={horizon} setHorizon={setHorizon} scenario={scenario}
