@@ -15,7 +15,7 @@ GOOD = {
 def test_meta_lists_supported_types_and_scenarios():
     m = client.get("/api/meta").json()
     assert m["supported_property_types"] == ["hdb"]
-    assert m["free_horizons"] == [1, 3, 5] and m["horizons"] == [1, 3, 5, 10]
+    assert m["free_horizons"] == [1, 3] and m["horizons"] == [1, 3, 5, 10]
     assert any(s["is_baseline"] for s in m["scenarios"])
 
 
@@ -60,7 +60,7 @@ def test_free_prediction_has_current_and_1_3_5_years():
     fut = e["future"]
     assert len(fut) == 1 and fut[0]["scenario"] == "baseline"
     hs = [h for h in fut[0]["horizons"] if h["available"]]
-    assert [h["years"] for h in hs] == [1, 3, 5]
+    assert [h["years"] for h in hs] == [1, 3]  # 5 and 10 years need Premium
     for h in hs:
         assert h["lower_bound"] < h["predicted_price"] < h["upper_bound"]
         # the breakdown explains the change from today's estimate

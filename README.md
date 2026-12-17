@@ -10,7 +10,7 @@ growth, interest rates, inflation, population, new housing supply and property c
 | Requirement Specification | In the prototype |
 |---|---|
 | Current price estimate | LightGBM valuation with a 90% range (MAPIE conformal) and SHAP factor explanation, adjusted to today's market level with the HDB Resale Price Index |
-| Future price prediction | 1, 3 and 5 years (Free) and 10 years (Premium), each with a 90% range |
+| Future price prediction | 1 and 3 years (Free) and 5 and 10 years (Premium), each with a 90% range |
 | Economic scenarios | Baseline for everyone; Premium compares Higher interest rates, Economic slowdown, Stronger growth, Tighter cooling measures and More housing supply |
 | Prediction breakdown | Free: market growth vs lease ageing. Premium: the market part split by driver |
 | Dynamic form | Address or 6-digit postal code lookup. Flat types not in the block are turned off, storey ranges stop at the block's highest recorded floor, floor area is limited to the block's range for that flat type (±10%), and flat models come from the block |
@@ -29,9 +29,9 @@ growth, interest rates, inflation, population, new housing supply and property c
 
 | Account | Gets |
 |---|---|
-| No account | Today's price, 1/3/5-year baseline predictions, the outlook page, notes |
+| No account | Today's price, 1 and 3-year baseline predictions, the outlook page, notes |
 | Free account | The above, plus saving, reopening and deleting predictions |
-| Premium | Also the 10-year prediction, every scenario, the full factor breakdown, comparisons and the PDF report |
+| Premium | Also the 5 and 10-year predictions, every scenario, the full factor breakdown, comparisons and the PDF report |
 | Admin | Every Premium feature, plus the admin page |
 
 The server decides what each request gets from the signed-in account (HTTP 403 `premium_required` or `admin_required`);

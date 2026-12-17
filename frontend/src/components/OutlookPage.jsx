@@ -55,7 +55,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
 
       {!premium && (
         <div className="gate" style={{ marginTop: 18 }}>
-          <p className="serif" style={{ margin: 0 }}>Scenarios, the 10-year prediction and the full factor split are part of Premium.</p>
+          <p className="serif" style={{ margin: 0 }}>Scenarios, the 5 and 10-year predictions and the full factor split are part of Premium.</p>
           <button className="pill dark" onClick={onUpgrade}>See Premium</button>
         </div>
       )}
@@ -68,7 +68,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
                 <span><i className="dk" /> Today</span><span><i className="ln" /> Baseline</span>
                 {alt && <span><i className="ln alt" /> {alt.scenario_name}</span>}
               </div>
-              <Timeline today={result.estimated_price} series={seriesFor(alt ? [base, alt] : [base])} width={880} height={380} lockedTen={!premium} onUnlock={onUpgrade} />
+              <Timeline today={result.estimated_price} series={seriesFor(alt ? [base, alt] : [base])} width={880} height={380} lockedFrom={premium ? null : 5} onUnlock={onUpgrade} />
             </div>
             <aside className="fo-side">
               <p className="small" style={{ margin: '0 0 4px' }}>In {yrs(hb.years)} ({hb.target})</p>

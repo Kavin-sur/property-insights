@@ -264,7 +264,8 @@ def test_a_prediction_saved_on_free_gains_premium_details_after_upgrading():
     assert {b["key"] for b in uhz[5]["breakdown"]} - {"ageing", "new_mrt"} != {"market"}  # economic factors shown
     for k in ("estimated_price", "lower_bound", "upper_bound", "prediction_id", "created_at"):  # saved figures kept
         assert up[k] == free[k]
-    for y in (1, 3, 5):
+    assert not hz.get(5, {}).get("available") and uhz[5]["available"]  # 5 years is Premium too
+    for y in (1, 3):
         assert uhz[y]["predicted_price"] == hz[y]["predicted_price"]
     assert up["saved_at"]
     import app.main as m

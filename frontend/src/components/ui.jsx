@@ -85,10 +85,11 @@ export function FactorBars({ items, max, details = true, round = false, info }) 
 const niceStep = (span) => [25000, 50000, 100000, 200000, 250000, 500000].find((s) => span / s <= 6) || 1000000
 
 // Timeline from today to 10 years: one dashed line and range band per scenario, with hover tooltips.
-export function Timeline({ today, series, width = 640, height = 280, lockedTen = false, onUnlock, lockLabel = 'Premium' }) {
+// lockedFrom: the first year shown as locked (5 on the Free plan), or null when nothing is locked
+export function Timeline({ today, series, width = 640, height = 280, lockedFrom = null, onUnlock, lockLabel = 'Premium' }) {
   const wrap = useRef(null)
   const [tip, setTip] = useState(null)
-  const W = width, H = height, L = 64, R = lockedTen ? 64 : 150, T = 14, B = 34
+  const W = width, H = height, L = 64, R = lockedFrom ? 64 : 150, T = 14, B = 34
   const pts = series.flatMap((s) => s.points.flatMap((p) => [p.lower_bound, p.upper_bound]))
   const a = Math.min(today, ...pts), b = Math.max(today, ...pts)
   const step = niceStep(b - a)
@@ -125,15 +126,16 @@ export function Timeline({ today, series, width = 640, height = 280, lockedTen =
                 <circle key={p.years} cx={X(p.years)} cy={Y(p.predicted_price)} r="6" fill={s.color} stroke="#fff" strokeWidth="2"
                   onMouseMove={(e) => show(e, s.name, p)} onMouseLeave={() => setTip(null)} style={{ cursor: 'default' }} />
               ))}
-              {!lockedTen && <text x={X(last.years) + 12} y={Y(last.predicted_price) + 5} className="dl">{s.name}</text>}
+              {!lockedFrom && <text x={X(last.years) + 12} y={Y(last.predicted_price) + 5} className="dl">{s.name}</text>}
             </g>
           )
         })}
         <circle cx={X(0)} cy={Y(today)} r="6.5" fill="#000" stroke="#fff" strokeWidth="2" />
-        {lockedTen && (
+        {lockedFrom && (
           <g>
-            <line x1={X(10)} x2={X(10)} y1={T} y2={H - B} stroke="#000" strokeDasharray="3 4" opacity=".35" />
-            <g transform={`translate(${X(10) - (lockLabel.length > 8 ? 62 : 46)},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
+            <rect x={X(lockedFrom) - 12} y={T} width={X(10) - X(lockedFrom) + 24} height={H - B - T} fill="#fff" opacity=".28" rx="10" />
+            {[lockedFrom, 10].filter((y, i, a) => a.indexOf(y) === i).map((y) => <line key={y} x1={X(y)} x2={X(y)} y1={T} y2={H - B} stroke="#000" strokeDasharray="3 4" opacity=".35" />)}
+            <g transform={`translate(${(X(lockedFrom) + X(10)) / 2 - (lockLabel.length > 8 ? 62 : 46)},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
               <rect width={lockLabel.length > 8 ? 124 : 92} height="30" rx="15" fill="var(--coral)" /><text x={lockLabel.length > 8 ? 62 : 46} y="20" textAnchor="middle" className="dl">{lockLabel}</text>
             </g>
           </g>

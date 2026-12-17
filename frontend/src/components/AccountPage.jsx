@@ -136,7 +136,7 @@ export default function AccountPage({ user, mode, pending, onAuthed, onLogout })
         <p className="statement serif">A free account keeps your predictions. Premium looks further ahead.</p>
         <ul className="ticks">
           <li><b>Free account</b> Save predictions with the exact figures, reopen or delete them any time.</li>
-          <li><b>Premium</b> The 10-year prediction, every economic scenario, the full factor breakdown, comparisons and a PDF summary report.</li>
+          <li><b>Premium</b> The 5 and 10-year predictions, every economic scenario, the full factor breakdown, comparisons and a PDF summary report.</li>
           <li><b>Your data</b> Passwords are stored only as salted hashes, and you stay signed in with a secure cookie.</li>
         </ul>
       </aside>

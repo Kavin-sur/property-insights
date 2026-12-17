@@ -340,6 +340,7 @@ def summary(snap: dict, prediction_id: str, saved_at: str | None, label: str | N
     base = snap["future"][0]
     by_year = {h["years"]: h for h in base["horizons"] if h.get("available")}
     five = by_year.get(5)
+    three = by_year.get(3)
     other = snap["future"][1] if len(snap["future"]) > 1 else None
     return {
         "prediction_id": prediction_id,
@@ -364,6 +365,7 @@ def summary(snap: dict, prediction_id: str, saved_at: str | None, label: str | N
             str(y): {k: h[k] for k in ("predicted_price", "lower_bound", "upper_bound", "market_change_pct")}
             for y, h in by_year.items()
         },
+        "three_year_price": three["predicted_price"] if three else None,
         "five_year_price": five["predicted_price"] if five else None,
         "scenario": other["scenario"] if other else base["scenario"],
         "scenario_name": other["scenario_name"] if other else None,

@@ -77,7 +77,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
                 const ok = base.horizons.some((x) => x.years === y && x.available)
                 return (
                   <button key={y} type="button" aria-pressed={h.years === y} disabled={!ok} onClick={() => setHorizon(y)}
-                    title={ok ? undefined : needsNew ? 'Predict this flat again to see the 10-year prediction' : 'The 10-year prediction is part of Premium'}>
+                    title={ok ? undefined : needsNew ? 'Predict this flat again to see the 5 and 10-year predictions' : 'The 5 and 10-year predictions are part of Premium'}>
                     {yearsLabel(y)}{!ok && <> <LockIcon /></>}
                   </button>
                 )
@@ -102,7 +102,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           <div className="key" aria-hidden="true">
             <span><i className="dk" /> Today</span><span><i className="ln" /> Predicted price</span><span><i className="sq" /> Likely range (9 in 10)</span>
           </div>
-          <Timeline today={today} series={seriesFor([base])} lockedTen={!premium || needsNew} onUnlock={unlock} lockLabel={lockText} />
+          <Timeline today={today} series={seriesFor([base])} lockedFrom={!premium || needsNew ? 5 : null} onUnlock={unlock} lockLabel={lockText} />
           <div className="hz">
             {[1, 3, 5, 10].map((y) => base.horizons.find((x) => x.years === y) || { years: y, available: false }).map((x) => (x.available ? (
               <button key={x.years} type="button" className={`hz-cell${x.years === h.years ? ' on' : ''}`} onClick={() => setHorizon(x.years)}

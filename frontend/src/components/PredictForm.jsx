@@ -160,7 +160,7 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
           <button className="pill primary lg" type="submit" disabled={!ready}>
             {busy ? <><span className="loading" /> Predicting</> : 'Predict the price'}
           </button>
-          <span className="muted">{block ? 'Free: today’s price plus 1, 3 and 5 years.' : 'Start with the address. The other fields follow the block.'}</span>
+          <span className="muted">{block ? 'Free: today’s price plus 1 and 3 years.' : 'Start with the address. The other fields follow the block.'}</span>
         </div>
       </form>
 

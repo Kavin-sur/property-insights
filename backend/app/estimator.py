@@ -33,7 +33,7 @@ from .outlook import DRIVERS, LABEL, TREND_LABEL, MarketOutlook
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZONS = [1, 3, 5, 10]
-FREE_HORIZONS = [1, 3, 5]
+FREE_HORIZONS = [1, 3]  # 5 and 10 years are Premium
 AREA_TOLERANCE = 0.10  # accept floor areas up to 10% outside what has been sold in the block
 # When MRT stations opened in 2019-2022, flats whose nearest station came at least 0.3 km closer rose 2.1% relative to
 # other flats of the same type in their town (95% CI 0.8% to 3.4%; 151 blocks, on average 0.79 km closer). The gain was
@@ -552,7 +552,7 @@ class Estimator:
         return cur
 
     def premium_version(self, snap: dict, req) -> dict | None:
-        """The Premium version of an estimate saved on the Free plan: adds the 10-year prediction and the economic
+        """The Premium version of an estimate saved on the Free plan: adds the 5 and 10-year predictions and the economic
         factor breakdown. Returns None when the models or market level have changed since it was saved, because
         the saved figures must never change; the user can predict the flat again instead."""
         new = self.predict(req, [f["scenario"] for f in snap["future"]], True)

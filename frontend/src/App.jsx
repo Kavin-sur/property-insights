@@ -113,7 +113,7 @@ export default function App() {
   const [payload, setPayload] = useState(null)
   const [result, setResult] = useState(null)
   const [scenario, setScenario] = useState('baseline')
-  const [horizon, setHorizon] = useState(5)
+  const [horizon, setHorizon] = useState(3)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -139,7 +139,8 @@ export default function App() {
       const r = await createPrediction({ ...p, scenario: sc })
       if (id !== seq.current) return
       setResult(r)
-      if (!r.future[0].horizons.some((h) => h.years === horizon && h.available)) setHorizon(5)
+      // keep the chosen year if this result has it, otherwise show the furthest year it does have
+      if (!r.future[0].horizons.some((h) => h.years === horizon && h.available)) setHorizon(Math.max(...r.future[0].horizons.filter((h) => h.available).map((h) => h.years)))
       if (nextPage) go(nextPage)
     } catch (e) {
       if (id !== seq.current) return
@@ -155,7 +156,7 @@ export default function App() {
     if (user === undefined || lastPlan.current === plan) return
     lastPlan.current = plan
     const sc = plan === 'premium' ? scenario : 'baseline'
-    if (plan !== 'premium') { setScenario('baseline'); if (horizon === 10) setHorizon(5) }
+    if (plan !== 'premium') { setScenario('baseline'); if (horizon > 3) setHorizon(3) }
     if (payload && !result?.saved_at) run(payload, sc)
     // a saved prediction keeps its figures; reloading it adds the Premium parts if it was made on the Free plan
     else if (result?.saved_at && plan === 'premium') getPrediction(result.prediction_id).then(setResult).catch(() => {})

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { subscribe, cancelSubscription, getPayments, dateLabel } from '../api'
 
-const FREE = ['Today’s price with a 90% range and its reasons', '1, 3 and 5-year predictions (baseline)', 'Save predictions with a free account']
-const PREMIUM = ['Everything in Free', 'The 10-year prediction', 'Every economic scenario and the full factor breakdown', 'Compare towns and saved predictions', 'One-page PDF summary report']
+const FREE = ['Today’s price with a 90% range and its reasons', '1 and 3-year predictions (baseline)', 'Save predictions with a free account']
+const PREMIUM = ['Everything in Free', 'The 5 and 10-year predictions', 'Every economic scenario and the full factor breakdown', 'Compare towns and saved predictions', 'PDF summary report']
 const SCENARIOS = [['succeed', 'Payment succeeds'], ['decline', 'Payment is declined'], ['error', 'Payment service does not respond']]
 const OUTCOME = { succeeded: 'Paid', failed: 'Failed' }
 
@@ -62,7 +62,7 @@ function Manage({ user, onChanged, onTried }) {
       ) : (
         <p>Premium is active. It renews on <b>{dateLabel(user.plan_renews_at)}</b>.</p>
       )}
-      <p className="muted">Predictions you saved on the Free plan gain the 10-year price and the economic factors the next time you open them. Their saved figures stay the same.</p>
+      <p className="muted">Predictions you saved on the Free plan gain the 5 and 10-year prices and the economic factors the next time you open them. Their saved figures stay the same.</p>
       {err && <p className="err" role="alert">{err}</p>}
       {!user.plan_ends_at && (confirm ? (
         <div className="confirm" role="group" aria-label="Confirm cancellation" style={{ justifyContent: 'flex-start' }}>

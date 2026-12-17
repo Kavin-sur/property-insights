@@ -108,7 +108,7 @@ export default function SavedPage({ user, onOpen, onCompare, onUpgrade }) {
                     <span className="fine">Saved {dateLabel(x.saved_at)}{x.scenario_name ? `, with the ${x.scenario_name.toLowerCase()} scenario` : ''}</span>
                   </div>
                   <div className="sv-num"><span className="small">Today</span><b>{sgd(x.estimated_price)}</b></div>
-                  <div className="sv-num"><span className="small">In 5 years</span><b className="blue">{x.five_year_price ? sgd(x.five_year_price) : 'S$—'}</b></div>
+                  <div className="sv-num"><span className="small">In {x.five_year_price ? 5 : 3} years</span><b className="blue">{x.five_year_price ? sgd(x.five_year_price) : x.three_year_price ? sgd(x.three_year_price) : 'S$—'}</b></div>
                   <div className="sv-act">
                     {confirm === x.prediction_id ? (
                       <span className="confirm" role="group" aria-label="Confirm delete">
