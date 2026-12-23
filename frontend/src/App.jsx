@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import Home from './components/Home'
+import FeaturesPage from './components/FeaturesPage'
+import Dashboard from './components/Dashboard'
 import Notes from './components/Notes'
 import Footer from './components/Footer'
 import PredictForm from './components/PredictForm'
 import ResultView from './components/ResultView'
 import OutlookPage from './components/OutlookPage'
 import AccountPage from './components/AccountPage'
+import { LoginPage, SignupPage, ForgotPage, TermsPage } from './components/AuthPages'
 import SavedPage from './components/SavedPage'
 import ComparePage from './components/ComparePage'
 import PremiumPage from './components/PremiumPage'
 import AdminPage from './components/AdminPage'
 import { Logo } from './components/ui'
-import { getMeta, getMe, logout, createPrediction, getPrediction, savePrediction, downloadReport, initials } from './api'
+import { getMeta, getMe, logout, createPrediction, getPrediction, savePrediction, downloadReport, initials, titleCase } from './api'
 
 // Routes live in the URL hash (#/predict, #/notes/mrt) so links, reloads and the back button work
 // without server-side routing.
+// #/result/<id> and #/outlook/<id> name a prediction, so a reload or a copied link opens the same one.
 function parseHash() {
-  const [page = '', id] = window.location.hash.replace(/^#\/?/, '').split('/')
-  return { page: page || 'home', id }
+  const [page = '', id, extra] = window.location.hash.replace(/^#\/?/, '').split('/')
+  return { page: page || 'home', id, extra }
 }
 
 function useRoute() {
@@ -27,17 +31,44 @@ function useRoute() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
-  const go = (page) => { window.location.hash = `#/${page === 'home' ? '' : page}` }
+  // `replace` swaps the current history entry: for redirects, so the Back button never lands on one again.
+  // The page scrolls to the top only when it changes.
+  const go = (to, { replace = false } = {}) => {
+    const before = parseHash().page
+    window.history[replace ? 'replaceState' : 'pushState'](null, '', `#/${to === 'home' ? '' : to}`)
+    const next = parseHash()
+    setRoute(next)
+    if (next.page !== before) window.scrollTo({ top: 0 })
+  }
   return [route, go]
 }
 
-const LINKS = [
+const TITLES = {
+  features: 'Features', pricing: 'Plans and pricing', notes: 'Notes on the method', terms: 'Terms and privacy',
+  login: 'Log in', signup: 'Create an account', forgot: 'Reset your password', predict: 'Predict a flat',
+  result: 'Your prediction', outlook: 'Future outlook', saved: 'Saved predictions', compare: 'Compare',
+  premium: 'Premium', account: 'Account', admin: 'Admin',
+}
+
+// Who can open each page. Anything not listed is public.
+const MEMBER_PAGES = ['predict', 'result', 'outlook', 'saved', 'compare', 'premium', 'account', 'admin']
+const GUEST_ONLY = ['login', 'signup', 'forgot']
+const PUBLIC_PAGES = ['home', 'features', 'pricing', 'terms', 'notes']
+
+// Visitors see the product; signed-in users see the tools.
+const GUEST_LINKS = [
+  ['features', 'Features', 'var(--sun)'],
+  ['pricing', 'Pricing', 'var(--coral)'],
+  ['notes/testing', 'How it works', 'var(--blue)'],
+  ['notes', 'Notes', 'var(--mint)'],
+]
+const MEMBER_LINKS = [
+  ['home', 'Dashboard', 'var(--ink)'],
   ['predict', 'Predict', 'var(--sun)'],
   ['result', 'Your prediction', 'var(--blue)'],
   ['outlook', 'Future outlook', 'var(--coral)'],
   ['saved', 'Saved', 'var(--blush)'],
   ['compare', 'Compare', 'var(--lilac)'],
-  ['notes', 'Notes', 'var(--mint)'],
 ]
 
 function AccountMenu({ user, page, onLogout }) {
@@ -56,8 +87,8 @@ function AccountMenu({ user, page, onLogout }) {
   if (!user) {
     return (
       <div className="acct">
-        <a className="pill sm line" href="#/account">Log in</a>
-        <a className="pill sm dark" href="#/account/new">Create account</a>
+        <a className="pill sm line" href="#/login">Log in</a>
+        <a className="pill sm dark" href="#/signup">Sign up free</a>
       </div>
     )
   }
@@ -71,7 +102,8 @@ function AccountMenu({ user, page, onLogout }) {
       {open && (
         <div className="menu" role="menu">
           <p className="menu-who"><b>{user.name}</b><span>{user.email}</span></p>
-          <a role="menuitem" href="#/account">Account</a>
+          <a role="menuitem" href="#/">Dashboard</a>
+          <a role="menuitem" href="#/account">Account and profile</a>
           <a role="menuitem" href="#/saved">Saved predictions</a>
           <a role="menuitem" href="#/premium">{user.plan === 'premium' ? 'Subscription' : 'Get Premium'}</a>
           {user.role === 'admin' && <a role="menuitem" href="#/admin">Admin</a>}
@@ -82,16 +114,19 @@ function AccountMenu({ user, page, onLogout }) {
   )
 }
 
-function Nav({ page, hasResult, user, onLogout }) {
-  const links = user?.role === 'admin' ? [...LINKS, ['admin', 'Admin', 'var(--ink)']] : LINKS
+function Nav({ page, id, resultId, user, onLogout }) {
+  const base = user ? MEMBER_LINKS : GUEST_LINKS
+  const links = user?.role === 'admin' ? [...base, ['admin', 'Admin', 'var(--ink)']] : base
+  const current = (l) => (l === 'notes/testing' ? page === 'notes' && id === 'testing' : l === 'notes' ? page === 'notes' && id !== 'testing' : page === l)
   return (
     <nav className="nav" aria-label="Main">
       <Logo />
       <div className="links">
-        {links.map(([id, label, color]) => {
-          const off = id === 'result' && !hasResult
+        {links.map(([lid, label, color]) => {
+          const off = lid === 'result' && !resultId
+          const to = lid === 'home' ? '' : resultId && ['result', 'outlook'].includes(lid) ? `${lid}/${resultId}` : lid
           return (
-            <a key={id} className="nl" href={off ? undefined : `#/${id}`} aria-current={page === id ? 'page' : undefined}
+            <a key={lid} className="nl" href={off ? undefined : `#/${to}`} aria-current={current(lid) ? 'page' : undefined}
               aria-disabled={off || undefined} title={off ? 'Predict a flat first' : undefined}>
               <i style={{ background: color }} />{label}
             </a>
@@ -102,6 +137,9 @@ function Nav({ page, hasResult, user, onLogout }) {
     </nav>
   )
 }
+
+// Rebuild the form's extra-detail answers from a stored request, so "Change the details" keeps them.
+const answersFrom = (details = []) => Object.fromEntries(details.map((d) => [d.category_id, { option_ids: d.option_ids, quantity: d.quantity, year_done: d.year_done }]))
 
 export default function App() {
   const [meta, setMeta] = useState(null)
@@ -117,19 +155,69 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
-  const [after, setAfter] = useState(null) // what to finish once the user has logged in
-  const [compareIds, setCompareIds] = useState([])
+  const [after, setAfter] = useState(null) // the page to open once the user has logged in
+  const [opening, setOpening] = useState(false) // fetching the prediction named in the address
+  const shown = useRef(null) // id of the prediction on screen
+  const ended = useRef(false) // the server ended the session (expired, or signed out on another device)
   const seq = useRef(0)
   const plan = user?.premium ? 'premium' : 'free'
   const lastPlan = useRef(plan)
 
-  useEffect(() => { getMeta().then(setMeta).catch((e) => setMetaErr(e.message)) }, [])
+  const loadMeta = () => { setMetaErr(null); getMeta().then(setMeta).catch((e) => setMetaErr(e.message)) }
+  useEffect(loadMeta, [])
   useEffect(() => { getMe().then((r) => setUser(r.user)).catch(() => setUser(null)) }, [])
   useEffect(() => {
+    const on = () => { ended.current = true; setUser((u) => (u ? null : u)) }
+    window.addEventListener('session-ended', on)
+    return () => window.removeEventListener('session-ended', on)
+  }, [])
+  useEffect(() => {
     if (!notice) return
-    const t = setTimeout(() => setNotice(null), 5000)
+    const t = setTimeout(() => setNotice(null), 6000)
     return () => clearTimeout(t)
   }, [notice])
+
+  // Visitors cannot open the tools: send them to log in, then on to the page they wanted.
+  // Signed-in users skip the log-in and sign-up pages.
+  const wanted = route.page === 'dashboard' ? 'home' : route.page
+  useEffect(() => {
+    if (user === undefined) return
+    if (!user && MEMBER_PAGES.includes(wanted)) {
+      setAfter([wanted, route.id, route.extra].filter(Boolean).join('/'))
+      setNotice(ended.current ? 'You have been logged out. Log in again to continue.' : 'Log in or create a free account to use this part of the site.')
+      ended.current = false
+      go('login', { replace: true })
+    } else if (user && GUEST_ONLY.includes(wanted)) go('home', { replace: true })
+    else if (!user && PUBLIC_PAGES.includes(wanted)) setAfter(null)
+  }, [user, wanted]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Open the prediction named in the address when it is not the one on screen (a reload, a link, Back or Forward).
+  const onPrediction = wanted === 'result' || wanted === 'outlook'
+  useEffect(() => {
+    if (!user || !onPrediction) return
+    if (route.id && route.id !== shown.current) {
+      let live = true
+      setOpening(true)
+      getPrediction(route.id).then((snap) => { if (live) showStored(snap) })
+        .catch((e) => {
+          if (!live) return
+          setNotice(e.status === 404 ? 'That prediction was not found. It may belong to another account.' : e.message)
+          go(wanted === 'outlook' ? 'outlook' : 'predict', { replace: true })
+        })
+        .finally(() => { if (live) setOpening(false) })
+      return () => { live = false; setOpening(false) }
+    }
+    if (!route.id) {
+      if (shown.current) go(`${wanted}/${shown.current}`, { replace: true })
+      else if (wanted === 'result') go('predict', { replace: true })
+    }
+  }, [user?.user_id, wanted, route.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const address = onPrediction && result ? `${titleCase(result.inputs_used.address)}, ` : ''
+  useEffect(() => {
+    const t = wanted === 'home' ? (user ? 'Dashboard' : null) : TITLES[wanted]
+    document.title = t ? `${address}${t} | Property Insights` : 'Property Insights: what your HDB flat is worth, today and in ten years'
+  }, [wanted, user, address])
 
   // One request path for a new flat, a new scenario or a plan change. Replies to older requests are dropped.
   const run = async (p, sc, nextPage) => {
@@ -139,24 +227,32 @@ export default function App() {
       const r = await createPrediction({ ...p, scenario: sc })
       if (id !== seq.current) return
       setResult(r)
+      shown.current = r.prediction_id
       // keep the chosen year if this result has it, otherwise show the furthest year it does have
       if (!r.future[0].horizons.some((h) => h.years === horizon && h.available)) setHorizon(Math.max(...r.future[0].horizons.filter((h) => h.available).map((h) => h.years)))
-      if (nextPage) go(nextPage)
+      // a new prediction opens its page; a new scenario or plan updates the page it was asked from
+      const here = parseHash().page
+      if (nextPage) go(`${nextPage}/${r.prediction_id}`)
+      else if (here === 'result' || here === 'outlook') go(`${here}/${r.prediction_id}`, { replace: true })
     } catch (e) {
-      if (id !== seq.current) return
-      setError({ message: e.message, field: e.field, code: e.code })
-      if (nextPage) go('predict')
+      if (id !== seq.current || e.code === 'login_required') return
+      if (nextPage) setError({ message: e.message, field: e.field, code: e.code })
+      else { // nothing changed on screen, so put the scenario back and say why
+        setNotice(e.message)
+        setScenario(result?.future.at(-1).scenario || 'baseline')
+      }
     } finally {
       if (id === seq.current) setBusy(false)
     }
   }
 
-  // When the plan changes (log in, log out, subscribe, cancel), predict the current flat again for that plan.
+  // When the plan changes (subscribe, cancel, admin change), predict the current flat again for that plan.
   useEffect(() => {
     if (user === undefined || lastPlan.current === plan) return
     lastPlan.current = plan
     const sc = plan === 'premium' ? scenario : 'baseline'
     if (plan !== 'premium') { setScenario('baseline'); if (horizon > 3) setHorizon(3) }
+    if (!user) return
     if (payload && !result?.saved_at) run(payload, sc)
     // a saved prediction keeps its figures; reloading it adds the Premium parts if it was made on the Free plan
     else if (result?.saved_at && plan === 'premium') getPrediction(result.prediction_id).then(setResult).catch(() => {})
@@ -164,94 +260,118 @@ export default function App() {
 
   const submit = ({ payload: p, form: f }) => { setForm(f); setPrefill(null); setPayload(p); setScenario('baseline'); run(p, 'baseline', 'result') }
   const pickScenario = (sc) => { setScenario(sc); if (payload) run(payload, sc) }
-  const lookup = (address) => { setForm(null); setPrefill(address); go('predict') }
-  const upgrade = () => go('premium')
+  // Premium opened from a locked feature returns there once the plan is active
+  const upgrade = () => { setAfter([route.page, route.id, route.extra].filter(Boolean).join('/')); go('premium') }
 
-  const doSave = async (id) => {
+  const onSave = async () => {
+    if (!result) return
     try {
-      const r = await savePrediction(id)
-      setResult((cur) => (cur && cur.prediction_id === id ? { ...cur, saved_at: r.saved_at } : cur))
-      setNotice(r.already_saved ? 'This prediction is already saved.' : 'Prediction saved. Find it under Saved.')
+      const r = await savePrediction(result.prediction_id)
+      setResult((cur) => (cur && cur.prediction_id === result.prediction_id ? { ...cur, saved_at: r.saved_at } : cur))
+      setNotice(r.already_saved ? 'This prediction is already saved.' : 'Prediction saved. Find it under Saved or on your dashboard.')
     } catch (e) {
       setNotice(e.message)
     }
   }
-  const onSave = () => {
-    if (!result) return
-    if (!user) { setAfter({ save: result.prediction_id }); go('account'); return }
-    doSave(result.prediction_id)
-  }
   const onReport = async () => {
-    if (!user?.premium) { setAfter({ page: 'result' }); go(user ? 'premium' : 'account'); return }
+    if (!user?.premium) { upgrade(); return }
     try { await downloadReport(result.prediction_id) } catch (e) { setNotice(e.message) }
   }
 
-  const onAuthed = async (u, claimed = 0) => {
-    const a = after
-    // when finishing a save, keep the prediction the user asked to save rather than predicting it again
-    if (a?.save) lastPlan.current = u.premium ? 'premium' : 'free'
+  const clearWork = () => { seq.current++; setResult(null); setPayload(null); setForm(null); setPrefill(null); setError(null); setBusy(false); setScenario('baseline'); setHorizon(3); shown.current = null }
+  const onAuthed = (u, isNew = false) => {
+    lastPlan.current = u.premium ? 'premium' : 'free'
+    clearWork()
     setUser(u)
+    // a new account always starts on its dashboard; logging in returns to the page that asked for it
+    const next = isNew ? 'home' : after || 'home'
     setAfter(null)
-    if (a?.save) { await doSave(a.save); go('result') } else {
-      if (claimed) setNotice(`${claimed} earlier ${claimed === 1 ? 'prediction is' : 'predictions are'} now in your account.`)
-      go(a?.page || 'home')
-    }
+    setNotice(isNew ? 'Your account is ready. This is your dashboard.' : null)
+    go(next)
   }
   const onLogout = async () => {
     await logout().catch(() => {})
-    setUser(null); setNotice('You are logged out.')
-    if (result?.saved_at) { setResult(null); setPayload(null) } // a saved prediction belongs to the account
-    if (['saved', 'admin', 'account'].includes(route.page)) go('home')
+    go('home')
+    clearWork(); setUser(null); setNotice('You are logged out.')
   }
+  const onDeleted = () => { go('home'); clearWork(); setUser(null); setNotice('Your account and everything saved with it have been deleted.') }
 
-  const openSaved = async (id) => {
-    try {
-      const snap = await getPrediction(id)
-      const { scenario: sc = 'baseline', ...p } = snap.request
-      seq.current++ // ignore any prediction still in flight
-      setResult(snap); setPayload(p); setScenario(sc); setForm(null); setPrefill(p.address); setBusy(false)
-      go('result')
-    } catch (e) {
-      setNotice(e.message)
-    }
+  // Put a stored prediction on screen, with the form filled in the same way.
+  const showStored = (snap) => {
+    const { scenario: sc = 'baseline', ...p } = snap.request
+    seq.current++ // ignore any prediction still in flight
+    shown.current = snap.prediction_id
+    const { flat_type, floor_area_sqm, storey_range, flat_model } = snap.inputs_used
+    const years = snap.future[0].horizons.filter((h) => h.available).map((h) => h.years)
+    if (!years.includes(horizon)) setHorizon(Math.max(...years))
+    setResult(snap); setPayload(p); setScenario(sc); setError(null); setBusy(false)
+    setForm({ answers: answersFrom(p.details), values: { flat_type, floor_area_sqm, storey_range, flat_model } }); setPrefill(p.address)
   }
-  const compareSelected = (ids) => { setCompareIds(ids); go('compare/saved') }
+  const openSaved = (id) => go(`result/${id}`)
+  const compareSelected = (ids) => go(`compare/saved/${ids.join(',')}`)
+  const dashboardAction = (a) => go(a.open_details ? 'predict/details' : a.route)
 
-  if (metaErr) return <main className="h-wrap" style={{ paddingTop: 40 }}><p className="err" role="alert">{metaErr}</p></main>
+  if (metaErr) return <main className="h-wrap" style={{ paddingTop: 40 }}><p className="err" role="alert">{metaErr}</p><button className="pill dark" onClick={loadMeta}>Try again</button></main>
   if (!meta || user === undefined) return <main className="h-wrap" style={{ paddingTop: 40 }}><span className="loading" /> Loading</main>
 
-  const page = route.page === 'result' && !result ? 'predict' : route.page
+  // A page that is about to redirect renders nothing, so its content never flashes.
+  const blocked = (!user && MEMBER_PAGES.includes(wanted)) || (user && GUEST_ONLY.includes(wanted)) || (wanted === 'admin' && user?.role !== 'admin')
+  const waiting = onPrediction && !!route.id && (opening || !result || shown.current !== route.id) && !busy
+  const page = wanted
+  const details = page === 'predict' && route.id === 'details'
   return (
     <>
-      <Nav page={page} hasResult={!!result} user={user} onLogout={onLogout} />
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus() }}>Skip to the page</a>
+      <Nav page={page} id={route.id} resultId={result?.prediction_id} user={user} onLogout={onLogout} />
       {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice(null)} aria-label="Dismiss">×</button></div>}
-      <main>
-        {page === 'home' && <Home meta={meta} onLookup={lookup} />}
-        {page === 'predict' && (
-          <PredictForm key={prefill ? `prefill-${prefill}` : form ? 'edit' : 'new'} meta={meta} initial={form} prefill={prefill}
-            busy={busy} error={error} onSubmit={submit} />
+      <main id="main" tabIndex={-1}>
+        {wanted === 'admin' && user && user.role !== 'admin' && (
+          <div className="fo"><div className="gate"><p className="serif" style={{ margin: 0 }}>Only administrators can open this page.</p><a className="pill dark" href="#/">Back to your dashboard</a></div></div>
         )}
-        {page === 'result' && (
-          <ResultView result={result} plan={plan} user={user} horizon={horizon} setHorizon={setHorizon}
-            onEdit={() => go('predict')} onRepredict={() => payload && run(payload, scenario)} onOutlook={() => go('outlook')} onUpgrade={upgrade} onSave={onSave} onReport={onReport} />
+        {!blocked && waiting && <div className="fo"><p><span className="loading" /> Opening the prediction</p></div>}
+        {!blocked && !waiting && (
+          <>
+            {page === 'home' && (user ? <Dashboard user={user} onAction={dashboardAction} onOpenSaved={openSaved} /> : <Home meta={meta} />)}
+            {page === 'features' && <FeaturesPage meta={meta} user={user} />}
+            {page === 'pricing' && <FeaturesPage meta={meta} user={user} focus="pricing" />}
+            {page === 'login' && <LoginPage pending={after} onAuthed={onAuthed} />}
+            {page === 'signup' && <SignupPage meta={meta} onAuthed={onAuthed} />}
+            {page === 'forgot' && <ForgotPage meta={meta} onDone={() => { setNotice('Your password has been reset. Log in with the new one.'); go('login') }} />}
+            {page === 'terms' && <TermsPage />}
+            {page === 'predict' && (
+              <PredictForm key={`${prefill ? `prefill-${prefill}` : form ? 'edit' : 'new'}${details ? '-details' : ''}`} meta={meta} initial={form} prefill={prefill}
+                busy={busy} error={error} onSubmit={submit} openDetails={details || user.profile?.intent === 'selling'} plan={plan} />
+            )}
+            {page === 'result' && result && (
+              <ResultView result={result} plan={plan} horizon={horizon} setHorizon={setHorizon}
+                onEdit={() => go('predict')} onNew={() => { setForm(null); setPrefill(null); setError(null); go('predict') }} onAddDetails={() => go('predict/details')} onRepredict={() => payload && run(payload, scenario)} onOutlook={() => go(`outlook/${result.prediction_id}`)} onUpgrade={upgrade} onSave={onSave} onReport={onReport} />
+            )}
+            {page === 'outlook' && (
+              <OutlookPage result={result} plan={plan} horizon={horizon} setHorizon={setHorizon} scenario={scenario}
+                setScenario={pickScenario} busy={busy} onStart={() => go('predict')} onUpgrade={upgrade} />
+            )}
+            {page === 'account' && <AccountPage meta={meta} user={user} onChanged={setUser} onLogout={onLogout} onDeleted={onDeleted} />}
+            {page === 'saved' && <SavedPage user={user} onOpen={openSaved} onCompare={compareSelected} onUpgrade={upgrade} />}
+            {page === 'compare' && <ComparePage user={user} meta={meta} tab={route.id === 'saved' ? 'saved' : 'towns'} ids={route.extra ? route.extra.split(',').slice(0, 3) : []} onUpgrade={upgrade} />}
+            {page === 'premium' && (
+              <PremiumPage user={user} meta={meta} onChanged={(u) => {
+                const started = !user.premium && u.premium
+                setUser(u)
+                if (started) {
+                  setNotice('Premium is on. Every feature is open to you now.')
+                  if (after) { setAfter(null); go(after, { replace: true }) }
+                }
+              }} />
+            )}
+            {page === 'admin' && <AdminPage user={user} tab={route.id || 'overview'} onChanged={setUser} />}
+            {page === 'notes' && <Notes id={route.id} />}
+            {![...PUBLIC_PAGES, ...GUEST_ONLY, ...MEMBER_PAGES].includes(page) && (
+              <div className="fo"><div className="gate"><p className="serif" style={{ margin: 0 }}>There is no page here.</p><a className="pill dark" href="#/">{user ? 'Go to your dashboard' : 'Go to the home page'}</a></div></div>
+            )}
+          </>
         )}
-        {page === 'outlook' && (
-          <OutlookPage result={result} plan={plan} horizon={horizon} setHorizon={setHorizon} scenario={scenario}
-            setScenario={pickScenario} busy={busy} onStart={() => go('predict')} onUpgrade={upgrade} />
-        )}
-        {page === 'account' && (
-          <AccountPage user={user} mode={route.id === 'new' ? 'register' : 'login'} pending={after} onAuthed={onAuthed}
-            onChanged={setUser} onLogout={onLogout} />
-        )}
-        {page === 'saved' && <SavedPage user={user} onOpen={openSaved} onCompare={compareSelected} onUpgrade={upgrade} />}
-        {page === 'compare' && <ComparePage user={user} meta={meta} tab={route.id === 'saved' ? 'saved' : 'towns'} ids={compareIds} onUpgrade={upgrade} />}
-        {page === 'premium' && (
-          <PremiumPage user={user} meta={meta} onChanged={(u) => { setUser(u); if (u.premium && after?.page) { const p = after.page; setAfter(null); go(p) } }} />
-        )}
-        {page === 'admin' && <AdminPage user={user} onChanged={setUser} />}
-        {page === 'notes' && <Notes id={route.id} />}
       </main>
-      <Footer today={meta.today.label} />
+      <Footer today={meta.today.label} user={user} />
     </>
   )
 }

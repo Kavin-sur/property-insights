@@ -37,9 +37,9 @@ function HistoryChart({ rows }) {
   )
 }
 
-function TownsTab() {
+function TownsTab({ followed }) {
   const [opts, setOpts] = useState(null)
-  const [picked, setPicked] = useState(DEFAULT_TOWNS)
+  const [picked, setPicked] = useState(() => [...new Set([...followed, ...DEFAULT_TOWNS])].slice(0, Math.min(3, Math.max(2, followed.length))))
   const [flatType, setFlatType] = useState('4 ROOM')
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(null)
@@ -61,7 +61,7 @@ function TownsTab() {
     ['Median resale price', (r) => fmt(r.median_price, sgd), (r) => r.period],
     ['At today’s market level', (r) => fmt(r.median_price_today, sgd), (r) => `${r.today_label}, adjusted with the HDB price index`],
     ['Median price per sqm', (r) => fmt(r.median_psm, (v) => `${sgd(v)}`)],
-    ['Sales in the last 12 months', (r) => r.sales.toLocaleString()],
+    ['Sales in the latest 12 months', (r) => r.sales.toLocaleString()],
     ['Typical floor area', (r) => fmt(r.median_area_sqm, (v) => `${v} sqm`)],
     ['Typical lease left', (r) => fmt(r.median_remaining_lease, (v) => `${Math.round(v)} years`)],
     ['Change over 3 years', (r) => fmt(r.change_3y_pct, (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v)}%`)],
@@ -99,7 +99,7 @@ function TownsTab() {
               ))}
             </tbody>
           </table>
-          {rows.some((r) => !r.enough_sales) && <p className="fine">Fewer than 20 sales in the last 12 months: figures are not shown because they would be unreliable.</p>}
+          {rows.some((r) => !r.enough_sales) && <p className="fine">Fewer than 20 sales in the latest 12 months: figures are not shown because they would be unreliable.</p>}
           <h2 className="sec" style={{ marginTop: 34 }}><i className="dot" style={{ background: 'var(--lilac)' }} />Median resale price by quarter</h2>
           <HistoryChart rows={rows} />
           <p className="fine">Recorded HDB resale sales, {rows[0].history[0]?.[0]} to {rows[0].history.at(-1)?.[0]}. Quarters with fewer than 5 sales are left out.</p>
@@ -423,11 +423,10 @@ export default function ComparePage({ user, tab, ids, onUpgrade }) {
         <div className="gate">
           <p className="serif" style={{ margin: 0 }}>Comparing towns and saved predictions is part of Premium.</p>
           <div className="acts" style={{ marginTop: 0 }}>
-            {!user && <a className="pill line" href="#/account">Log in</a>}
             <button className="pill dark" onClick={onUpgrade}>See Premium</button>
           </div>
         </div>
-      ) : tab === 'saved' ? <SavedTab ids={ids} /> : <TownsTab />}
+      ) : tab === 'saved' ? <SavedTab ids={ids} /> : <TownsTab followed={user.profile?.towns || []} />}
     </div>
   )
 }

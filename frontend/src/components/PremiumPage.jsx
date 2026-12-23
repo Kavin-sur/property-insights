@@ -1,58 +1,74 @@
 import { useEffect, useState } from 'react'
-import { subscribe, cancelSubscription, getPayments, dateLabel } from '../api'
+import { subscribe, cancelSubscription, resumeSubscription, getPayments, dateLabel } from '../api'
+import { ALL_FEATURES } from '../features'
 
-const FREE = ['Today’s price with a 90% range and its reasons', '1 and 3-year predictions (baseline)', 'Save predictions with a free account']
-const PREMIUM = ['Everything in Free', 'The 5 and 10-year predictions', 'Every economic scenario and the full factor breakdown', 'Compare towns and saved predictions', 'PDF summary report']
-const SCENARIOS = [['succeed', 'Payment succeeds'], ['decline', 'Payment is declined'], ['error', 'Payment service does not respond']]
-const OUTCOME = { succeeded: 'Paid', failed: 'Failed' }
+// From the shared feature list, so this page matches the features page and the server.
+const FREE = ['Today’s price with its range and reasons', 'Extra property details', '1 and 3-year predictions (baseline)', 'Your dashboard, saved predictions and the national outlook']
+const PREMIUM = ['Everything in Free', ...ALL_FEATURES.filter((f) => f.plan !== 'free').map((f) => (f.plan === 'partial' ? `${f.name}: ${f.premium.toLowerCase()}` : f.name))]
+// Test mode only: how the simulated payment turns out, so a failed payment can be tried too
+const SCENARIOS = [['succeed', 'Goes through'], ['decline', 'Is declined'], ['error', 'Gets no answer from the payment service']]
+const FAILED = { decline: 'Declined', error: 'No answer' }
+const PERIOD_DAYS = 30
 
 function Payments({ version }) {
   const [rows, setRows] = useState([])
   useEffect(() => { getPayments().then(setRows).catch(() => {}) }, [version])
   if (!rows.length) return null
   return (
-    <table className="tbl" style={{ marginTop: 22 }}>
-      <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Recent demonstration payments</caption>
-      <thead><tr><th>Date</th><th>Demo choice</th><th className="r">Result</th></tr></thead>
+    <table className="tbl" style={{ marginTop: 26 }}>
+      <caption className="lab" style={{ textAlign: 'left', fontSize: 13, color: 'var(--ink2)', paddingBottom: 8 }}>Payment history (test mode)</caption>
+      <thead><tr><th>Date</th><th>For</th><th className="r">Result</th></tr></thead>
       <tbody>{rows.map((p, i) => (
-        <tr key={i}><td>{dateLabel(p.created_at)}</td><td>{SCENARIOS.find((s) => s[0] === p.scenario)?.[1]}</td><td className="r">{OUTCOME[p.outcome]}, S${p.amount_sgd.toFixed(2)}</td></tr>
+        <tr key={i}><td>{dateLabel(p.created_at)}</td><td>Premium, 1 month</td><td className="r">{p.outcome === 'succeeded' ? `Paid S$${p.amount_sgd.toFixed(2)}` : `${FAILED[p.scenario]}, not charged`}</td></tr>
       ))}</tbody>
     </table>
   )
 }
 
-function Subscribe({ resume, onChanged, onTried }) {
+function Subscribe({ price, onChanged, onTried }) {
   const [scenario, setScenario] = useState('succeed')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
+  const [renews] = useState(() => new Date(Date.now() + PERIOD_DAYS * 86400000).toISOString())
   const pay = async (e) => {
     e.preventDefault()
     setBusy(true); setErr(null)
     try { onChanged((await subscribe(scenario)).user) } catch (ex) { setErr(ex.message) } finally { setBusy(false); onTried() }
   }
   return (
-    <form onSubmit={pay} style={{ marginTop: resume ? 22 : 0 }}>
-      {!resume && <h2 className="sec">Subscribe to Premium</h2>}
-      <p className="muted" style={{ marginTop: 0 }}>This is a demonstration payment. No card details are asked for and nothing is charged.</p>
-      <fieldset className="radios">
-        <legend className="lab">Demonstration outcome</legend>
-        {SCENARIOS.map(([v, label]) => (
-          <label key={v}><input type="radio" name="scenario" value={v} checked={scenario === v} onChange={() => setScenario(v)} /> {label}</label>
-        ))}
-      </fieldset>
+    <form onSubmit={pay}>
+      <h2 className="sec">Your order</h2>
+      <dl className="order">
+        <div><dt>Premium, monthly</dt><dd>{price}</dd></div>
+        <div><dt>Renews</dt><dd>{dateLabel(renews)}, then every {PERIOD_DAYS} days</dd></div>
+        <div className="total"><dt>Due today</dt><dd>{price}</dd></div>
+      </dl>
+      <div className="testmode">
+        <b>Test mode.</b> Payments are simulated: no card is needed and nothing is charged.
+        <details>
+          <summary>Try a payment that fails</summary>
+          <fieldset className="radios">
+            <legend className="lab">The payment</legend>
+            {SCENARIOS.map(([v, label]) => (
+              <label key={v}><input type="radio" name="scenario" value={v} checked={scenario === v} onChange={() => setScenario(v)} /> {label}</label>
+            ))}
+          </fieldset>
+        </details>
+      </div>
       {err && <p className="err" role="alert">{err}</p>}
-      <button className="pill primary lg" disabled={busy}>{busy && <span className="loading" />}{resume ? 'Resume Premium' : 'Confirm demo payment'}</button>
+      <button className="pill primary lg" disabled={busy}>{busy && <span className="loading" />}Start Premium</button>
+      <p className="small" style={{ margin: '12px 0 0' }}>By starting you agree to the <a href="#/terms">terms</a>. Cancel any time on this page.</p>
     </form>
   )
 }
 
-function Manage({ user, onChanged, onTried }) {
+function Manage({ user, onChanged }) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
-  const cancel = async () => {
+  const act = (fn) => async () => {
     setBusy(true); setErr(null)
-    try { onChanged((await cancelSubscription()).user); setConfirm(false) } catch (ex) { setErr(ex.message) } finally { setBusy(false) }
+    try { onChanged((await fn()).user); setConfirm(false) } catch (ex) { setErr(ex.message) } finally { setBusy(false) }
   }
   return (
     <>
@@ -64,16 +80,20 @@ function Manage({ user, onChanged, onTried }) {
       )}
       <p className="muted">Predictions you saved on the Free plan gain the 5 and 10-year prices and the economic factors the next time you open them. Their saved figures stay the same.</p>
       {err && <p className="err" role="alert">{err}</p>}
-      {!user.plan_ends_at && (confirm ? (
+      {user.plan_ends_at ? (
+        <>
+          <button className="pill primary" disabled={busy} onClick={act(resumeSubscription)}>{busy && <span className="loading" />}Resume Premium</button>
+          <p className="small" style={{ margin: '12px 0 0' }}>Nothing to pay now. Your plan would renew on {dateLabel(user.plan_ends_at)}.</p>
+        </>
+      ) : confirm ? (
         <div className="confirm" role="group" aria-label="Confirm cancellation" style={{ justifyContent: 'flex-start' }}>
-          <span>Cancel renewal? Premium stays on until {dateLabel(user.plan_renews_at)}.</span>
+          <span>Stop renewing? Premium stays on until {dateLabel(user.plan_renews_at)}, then your account returns to the Free plan. Saved predictions are kept.</span>
           <button className="pill sm line" onClick={() => setConfirm(false)}>Keep Premium</button>
-          <button className="pill sm danger" disabled={busy} onClick={cancel}>Cancel subscription</button>
+          <button className="pill sm danger" disabled={busy} onClick={act(cancelSubscription)}>Cancel subscription</button>
         </div>
       ) : (
         <button className="pill line" onClick={() => setConfirm(true)}>Cancel subscription</button>
-      ))}
-      {user.plan_ends_at && <Subscribe resume onChanged={onChanged} onTried={onTried} />}
+      )}
     </>
   )
 }
@@ -87,13 +107,13 @@ export default function PremiumPage({ user, meta, onChanged }) {
       <div className="fo-head">
         <div>
           <p className="crumb">Plans</p>
-          <h1 className="serif d2">Look further ahead with Premium</h1>
+          <h1 className="serif d2">{user.plan === 'premium' ? 'Your Premium plan' : 'Look further ahead with Premium'}</h1>
         </div>
       </div>
       <div className="plans">
         <section className="plan-card">
-          <h2 className="serif">Free</h2>
-          <p className="price">S$0</p>
+          <h2 className="serif">Registered</h2>
+          <p className="price">S$0<span> free</span></p>
           <ul className="ticks">{FREE.map((f) => <li key={f}>{f}</li>)}</ul>
         </section>
         <section className="plan-card field-coral">
@@ -103,20 +123,14 @@ export default function PremiumPage({ user, meta, onChanged }) {
           <p className="small" style={{ margin: 0 }}>Cancel any time. Premium continues to the end of the month you paid for.</p>
         </section>
         <section className="paybox">
-          {!user ? (
-            <>
-              <h2 className="sec">Log in first</h2>
-              <p className="muted" style={{ marginTop: 0 }}>Premium belongs to an account, so log in or create a free account, then come back here.</p>
-              <div className="acts"><a className="pill dark" href="#/account">Log in</a><a className="pill line" href="#/account/new">Create account</a></div>
-            </>
-          ) : user.role === 'admin' && user.plan !== 'premium' ? (
+          {user.role === 'admin' && user.plan !== 'premium' ? (
             <><h2 className="sec">Admin account</h2><p>Admins can use every Premium feature without a subscription.</p></>
           ) : user.plan === 'premium' ? (
-            <Manage user={user} onChanged={onChanged} onTried={tried} />
+            <Manage user={user} onChanged={onChanged} />
           ) : (
-            <Subscribe onChanged={onChanged} onTried={tried} />
+            <Subscribe price={price} onChanged={onChanged} onTried={tried} />
           )}
-          {user && <Payments version={`${tries}-${user.plan}-${user.plan_ends_at}`} />}
+          <Payments version={`${tries}-${user.plan}-${user.plan_ends_at}`} />
         </section>
       </div>
     </div>

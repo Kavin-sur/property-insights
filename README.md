@@ -1,59 +1,61 @@
 # Property Insights – Future Price Prediction Prototype
 
 Prototype for FYP **CSIT-26-S1-16, Interactive Website for Real Estate Price Prediction in Singapore**.
-A user enters an HDB flat's address or postal code. The form then only offers what exists in that block, and the
-site returns today's estimated price plus predictions for 1, 3, 5 and 10 years ahead, driven by Singapore's GDP
-growth, interest rates, inflation, population, new housing supply and property cooling measures.
+Visitors read about the product on the landing and features pages and create an account. Signed-in users start on a
+dashboard shaped by their profile, enter an HDB flat's address or postal code (the form then only offers what exists
+in that block, plus optional extra details such as renovations), and get today's estimated price and predictions for
+1 and 3 years ahead (5 and 10 years with Premium), driven by Singapore's GDP growth, interest rates, inflation,
+population, new housing supply and property cooling measures. The data and models update themselves every month.
+
+## Users
+
+| User | Can |
+|---|---|
+| Unregistered user (visitor) | Read the landing page, features and pricing, how it works and the method notes; see one fixed example flat; create an account (email verified first); log in; reset a forgotten password. Cannot enter an address or make a prediction |
+| Registered user (Free) | Everything a visitor can, plus: dashboard from their profile; enter an address; extra property details; today's estimate with its range and factors; 1 and 3-year predictions (baseline); future outlook (baseline); save, label, reopen and remove predictions; edit profile, change password, delete account; upgrade |
+| Premium user | Everything a Registered user can, plus: 5 and 10-year predictions; every economic scenario; the market part split by driver; comparisons of towns and of saved predictions; PDF report; cancel or resume the plan |
+| Administrator | Manage user accounts (plan, role, status); add, edit and retire property detail categories; view site analytics and the admin log; view the automatic update record (read-only). Admins can use every Premium feature to support users. Admins do **not** train or publish models |
+| Automated system | Each month: download new resale sales and the price index, retrain, test against the live model, publish only if as good or better, and record the run |
+
+The server decides what each request gets (HTTP 401 `login_required`, 403 `premium_required` or `admin_required`);
+the interface only reflects it.
 
 ## What is implemented
 
-| Requirement Specification | In the prototype |
+| Feature | In the prototype |
 |---|---|
+| Landing, features and pricing | Logged-out pages only: landing page with a fixed example flat and every feature, a features page grouped by task with a Registered vs Premium comparison table at the bottom, how it works, notes on the method. No address input for visitors |
+| Creating an account | Three steps like a real product: (1) email → a 6-digit code is emailed; (2) code checked → the address is verified; (3) name, password, profile and terms → the account is created, already verified, and the user is signed in. Codes last 15 minutes, allow 5 tries, work once and are stored only as keyed hashes. A new code can be requested after 60 seconds (5 an hour per address). Signing up with a registered address emails its owner instead and shows the same screen, so nobody can test which addresses have accounts |
+| Profile | Age range, marital status, gender, household size, what they are doing (buying, selling, investing, exploring), budget, 1–6 towns of interest, flat types, marketing choice. Editable on the account page |
+| Dashboard | The signed-in home page. Built from the profile: the next step for their goal (sellers go straight to extra details), the towns they follow with median prices and a price trend, towns within a buyer's budget, HDB eligibility notes from marital status and age (with links to HDB), tips for sellers, the national market outlook, their latest saved predictions and, for Free users, what Premium adds. Gender is never used to choose content |
+| Extra property details | Optional section of the prediction form: 12 starting categories in 3 groups (renovation; fittings and appliances; condition and position), such as kitchen and bathroom renovation, flooring, rewiring, carpentry, air-conditioner units, water heater, view, corner unit, facing a main road. Each answer moves the estimate by an administrator-set percentage (at most ±10% per answer, ±15% in total). Renovations can record the year done and wear off over their useful life. The result shows the model's estimate, each detail and the adjusted estimate separately; future prices show the details wearing off |
 | Current price estimate | LightGBM valuation with a 90% range (MAPIE conformal) and SHAP factor explanation, adjusted to today's market level with the HDB Resale Price Index |
-| Future price prediction | 1 and 3 years (Free) and 5 and 10 years (Premium), each with a 90% range |
+| Future price prediction | 1 and 3 years (Free); 5 and 10 years (Premium); each with a 90% range |
 | Economic scenarios | Baseline for everyone; Premium compares Higher interest rates, Economic slowdown, Stronger growth, Tighter cooling measures and More housing supply |
-| Prediction breakdown | Free: market growth vs lease ageing. Premium: the market part split by driver |
+| Prediction breakdown | Free: market growth vs lease ageing (and extra details wearing off). Premium: the market part split by driver |
 | Dynamic form | Address or 6-digit postal code lookup. Flat types not in the block are turned off, storey ranges stop at the block's highest recorded floor, floor area is limited to the block's range for that flat type (±10%), and flat models come from the block |
-| Validation | Repeated on the server: `flat_type_not_in_block`, `storey_above_block`, `floor_area_out_of_range`, `invalid_flat_model`, `premium_required` |
-| Future outlook screen | Property timeline baseline vs scenario, factor breakdown, national HDB Resale Price Index history and forecast |
-| Home page and notes | Introduces the product with a live example flat, the comparison with other portals, data sources and three notes on the method (testing, new MRT stations, remaining lease) |
-| Prediction snapshots | Each prediction and its future rows (`future_prediction` table) are stored per anonymous guest session |
-| Accounts | Create an account, log in (with "keep me logged in"), log out, change password. Free, Premium and admin accounts |
-| Saved predictions | Estimates made while signed in belong to the account; guest estimates are claimed at sign-in with the same guest token. Saving adds a bookmark (optional label); reopening shows the exact saved figures; removing deletes only the bookmark |
-| Premium subscription | Plans page with a simulated payment (succeed, decline or service error; nothing is charged) and an idempotency key so a retry cannot pay twice. Premium comes from the active subscription; cancelling keeps it to the end of the paid period, and paying again resumes it |
-| Comparison (Premium) | Two or three towns by flat type (recent median price, price at today's level, price per sqm, sales, floor area, lease left, 3-year change, quarterly price chart), or two or three saved predictions side by side with the differences |
-| Summary report (Premium) | One-page PDF of a prediction: property, today's estimate and range, future prices and scenario, chart, factors, accuracy and limitations |
-| Admin page | Overview (accounts, saved predictions, data and models in use, admin log), accounts (change plan, role or status; disabling signs the user out), models (publish a trained version) |
+| Validation | Repeated on the server: `flat_type_not_in_block`, `storey_above_block`, `floor_area_out_of_range`, `invalid_flat_model`, `unknown_detail`, `invalid_detail`, `premium_required` |
+| Saved predictions | Every prediction belongs to the account that made it. Saving adds a bookmark (optional label); reopening shows the exact saved figures; removing deletes only the bookmark. A Free prediction gains the Premium details after upgrading (same model) |
+| Premium subscription | Plans page with a simulated payment (succeed, decline or service error; nothing is charged) and an idempotency key so a retry cannot pay twice. Premium renews every 30 days with a new simulated payment. Cancelling keeps it to the end of the paid period; it can be resumed before then without paying again |
+| Comparison (Premium) | Two or three towns by flat type, or two or three saved predictions side by side |
+| Summary report (Premium) | One-page PDF of a prediction, including extra details |
+| Account | Edit profile and name, change password, delete account (password needed; personal data and predictions are removed) |
+| Forgotten password | Emailed 6-digit code; a reset signs out every device and sends a "password changed" email |
+| Admin page | Overview (accounts, profile analytics in aggregate, predictions, data, live models, next automatic update, admin log); Users (plan, role, status); Property categories (add, edit, retire; answers, effects and useful life); Automatic updates (schedule and run history, read-only) |
+| Automatic monthly update | 03:00 Singapore time on the 1st of each month, in a background process. Downloads new HDB resale sales and Resale Price Index quarters from data.gov.sg, locates new blocks with OneMap, rebuilds the data in a staging folder and retrains. The new valuation model is published only if its error on the newest 9 months is no worse than the live model's (+0.1 point); the outlook model only if its 1-year back-test is within 1 point. Otherwise the live models stay. Each run is recorded. `python -m app.updater` runs it by hand |
 
-## Accounts and roles
+## Email
 
-| Account | Gets |
+| Setting | Used for |
 |---|---|
-| No account | Today's price, 1 and 3-year baseline predictions, the outlook page, notes |
-| Free account | The above, plus saving, reopening and deleting predictions |
-| Premium | Also the 5 and 10-year predictions, every scenario, the full factor breakdown, comparisons and the PDF report |
-| Admin | Every Premium feature, plus the admin page |
+| `BREVO_API_KEY` and `MAIL_FROM` | Brevo's HTTPS email API. Use this on Render's free plan, which blocks SMTP ports |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Any SMTP server with STARTTLS (local runs, paid hosts) |
+| Neither | **Demonstration mode**: nothing is sent; codes appear on screen during sign-up and password reset, only in the browser that signed up with that address, so nobody can read another person's reset code. The admin's reset codes are never shown. `MAIL_MODE=off` turns this off |
 
-The server decides what each request gets from the signed-in account (HTTP 403 `premium_required` or `admin_required`);
-the interface only reflects it.
+`SECRET_KEY` signs codes and sign-up tickets; set it in production so codes survive a restart.
 
-**Tables** follow Section 9.2 of the Requirement Specification: `app_user`, `subscription`, `sim_payment`,
-`prediction` (with `claimed_at`), `future_prediction` and `saved_prediction`, with the same keys and rules
-(one active subscription per user, a succeeded payment must link to a subscription of the same user, a bookmark
-can only point at an estimate its user owns). Premium is never stored on the account: it is an active
-subscription whose period has not ended. Differences, because sign-in does not use Firebase here:
-`app_user.password_hash` replaces `firebase_uid`, and `user_session` replaces verified Firebase ID tokens.
-`app_user.status` and `admin_audit` support the keep-in-view admin user management.
-
-**The first admin** is created when the server starts, from environment variables. Set them before starting:
-
-```bash
-export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-strong-one' ADMIN_NAME='Site admin'
-```
-
-Admins can then make other accounts Premium or admin from the admin page.
-
-**Security**
+## Security
+- Accounts: the email address is verified before the account exists; each account row records `email_verified_at`.
 - Passwords: scrypt with a random salt per account; at least 8 characters with a letter and a number.
 - Sessions: a random 256-bit token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS); only its SHA-256 hash is stored.
   Sessions last 12 hours, or 30 days with "keep me logged in". Changing a password signs out other devices.
@@ -63,6 +65,10 @@ Admins can then make other accounts Premium or admin from the admin page.
 - A saved prediction can only be read, compared, reported on or deleted by its owner; others get 404.
 - Admin changes are written to an audit log shown on the admin page. Admins cannot remove their own admin role or
   disable themselves.
+- Visitors cannot reach address search, block details, predictions, scenarios, outlook, categories or the dashboard (HTTP 401).
+- Emailed codes: 6 digits, keyed hash only, 15 minutes, 5 tries, single use; request limits per address and per client.
+- Responses never reveal whether an email address has an account (sign-up, login, forgotten password).
+- The first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; no password is in the code.
 
 ## How a future price is calculated
 
@@ -70,6 +76,7 @@ Admins can then make other accounts Premium or admin from the admin page.
 today's price   = valuation model estimate × RPI(today) / RPI(model's market month)
                   (distance to MRT counts every station open today, including those opened since the data ended)
 aged value      = valuation model re-run with the lease h years shorter, at today's market level
+extra details   = × (1 + the details' share at the target date), each renovation wearing off over its useful life
 new MRT         = + 2.1% if an announced station opens by the target date and brings the nearest MRT ≥ 0.3 km closer
 future price    = (aged value + new MRT) × (1 + predicted market change over h years under the scenario)
 90% range       = combines the valuation range with the outlook model's real-time back-tested error at that horizon
@@ -129,7 +136,7 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 38 API tests
+pytest -q                                               # 65 tests
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
                                                         # open http://localhost:8000 (API docs: /docs)
 
@@ -152,7 +159,11 @@ and click **Apply**. Keep `frontend/dist` in the repository.
 | Health check | `/api/health` |
 | Plan | `free` (512 MB; the running app uses about 270 MB) |
 
-Set **ADMIN_EMAIL** and **ADMIN_PASSWORD** under the service's **Environment** tab (the Blueprint asks for them).
+Set **ADMIN_EMAIL** and **ADMIN_PASSWORD** under the service's **Environment** tab (the Blueprint asks for them),
+and **BREVO_API_KEY** and **MAIL_FROM** to send real email (leave them empty for test mode, where codes appear on screen). `SECRET_KEY` is
+generated by Render. The automatic update runs inside the web service, so a free service that is asleep at 03:00 on
+the 1st misses that month's run. A production deployment would run `python -m app.updater` from a scheduled job
+(a Render cron job) with a lasting database and model folder instead.
 
 The free service sleeps after 15 idle minutes, and its disk is not kept: **accounts and saved predictions are
 cleared on each redeploy or restart**, and the admin account is recreated from the environment variables. For data
@@ -161,26 +172,27 @@ full design.
 
 ## API
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/meta` | Property and flat types, horizons, today's market level, model information |
-| GET | `/api/addresses?q=` | Suggestions by address or postal code prefix |
-| GET | `/api/blocks/{address or postal code}` | Block details that drive the form: flat types with area ranges and models, storey ranges, lease, postal code |
-| GET | `/api/scenarios` | Economic scenarios and their assumptions, with `locked` for Free |
-| GET | `/api/outlook?scenario=` | HDB Resale Price Index history and forecast with its 90% band |
-| GET | `/api/example` | The home page's example flat: baseline and slowdown predictions and its lease curve (not stored) |
-| POST | `/api/predictions` | Today's price and future prices. Body: `property_type`, `address`, `flat_type`, `floor_area_sqm`, `storey_range`, optional `flat_model`, `scenario` |
-| GET | `/api/predictions/{id}` | Read back a prediction (the guest session that made it, or the account that saved it) |
-| GET | `/api/predictions/{id}/report.pdf` | One-page PDF summary report (Premium) |
-| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Accounts. Login body: `email`, `password`, `remember` |
-| GET | `/api/auth/me` | The signed-in account, or `null` |
-| POST | `/api/account/password` | Change password |
-| POST, GET | `/api/subscription`, `/api/subscription/cancel`, `/api/subscription/payments` | Simulated payment (`request_key` UUID, `scenario`: `succeed`, `decline` or `error`), cancellation, payment history |
-| POST, GET, PATCH, DELETE | `/api/saved`, `/api/saved/{id}` | Bookmark an estimate you own (optional `label`), list, relabel, remove the bookmark |
-| GET | `/api/towns`, `/api/compare/towns?town=&town=&flat_type=` | Town comparison (Premium) |
-| GET | `/api/compare/saved?id=&id=` | Saved prediction comparison (Premium) |
-| GET, PATCH, POST | `/api/admin/overview`, `/api/admin/users`, `/api/admin/users/{id}`, `/api/admin/models`, `/api/admin/models/activate` | Admin page (admins only) |
-| GET | `/api/health` | Active model IDs |
+| Access | Method | Path | Purpose |
+|---|---|---|---|
+| Anyone | GET | `/api/meta` | Product facts, towns by region, profile choices, model information, email mode |
+| Anyone | GET | `/api/example` | The landing page's fixed example flat (not stored) |
+| Anyone | POST | `/api/auth/signup/start`, `/api/auth/signup/verify`, `/api/auth/signup/complete` | Create an account: send code; check code (returns `signup_ticket`); name, password, `profile`, `accept_terms` |
+| Anyone | POST | `/api/auth/login`, `/api/auth/logout`; GET `/api/auth/me` | Sign in and out; the signed-in account or `null` |
+| Anyone | POST | `/api/auth/password/forgot`, `/api/auth/password/reset` | Email a reset code; set a new password with it |
+| Demo mode | GET | `/api/demo/inbox?email=` | Messages "sent" to an address (demonstration mode only, for the browser that signed up with it) |
+| Signed in | GET | `/api/dashboard` | The profile-based dashboard |
+| Signed in | GET | `/api/addresses?q=`, `/api/blocks/{address or postal code}` | Address suggestions; block details that drive the form |
+| Signed in | GET | `/api/categories` | Extra-detail categories offered on the form |
+| Signed in | GET | `/api/scenarios`, `/api/outlook?scenario=` | Scenarios (with `locked`); HDB Resale Price Index history and forecast |
+| Signed in | POST, GET | `/api/predictions`, `/api/predictions/{id}` | Predict (`property_type`, `address`, `flat_type`, `floor_area_sqm`, `storey_range`, optional `flat_model`, `scenario`, `details`); read back your own |
+| Signed in | PUT, POST | `/api/account/profile`, `/api/account/password`, `/api/account/delete` | Profile; change password; delete account |
+| Signed in | POST, GET, PATCH, DELETE | `/api/saved`, `/api/saved/{id}` | Bookmarks |
+| Signed in | POST, GET | `/api/subscription`, `/api/subscription/cancel`, `/api/subscription/resume`, `/api/subscription/payments` | Simulated payment, cancellation, resuming, history |
+| Premium | GET | `/api/predictions/{id}/report.pdf`, `/api/towns`, `/api/compare/towns`, `/api/compare/saved` | Report and comparisons |
+| Admin | GET, PATCH | `/api/admin/overview`, `/api/admin/users`, `/api/admin/users/{id}` | Overview and accounts |
+| Admin | GET, POST, PUT, PATCH | `/api/admin/categories`, `/api/admin/categories/{id}` | Property detail categories |
+| Admin | GET | `/api/admin/updates` | Automatic update schedule and history (read-only) |
+| Anyone | GET | `/api/health` | Live model IDs |
 
 Validation problems return `{code, message, field, suggestions}` so the form can point at the field.
 
@@ -189,12 +201,12 @@ Validation problems return `{code, message, field, suggestions}` so the form can
 | Full design | Prototype | Why |
 |---|---|---|
 | HDB, condominium and landed | HDB only | URA private transaction data is not included |
-| OneMap search | Offline list of 9,576 HDB blocks with postal codes | No API key or network needed |
-| Firebase Authentication | Accounts in the app's own database (scrypt hashes, server-side sessions) | No Firebase project or keys needed to run it |
-| Password reset by email | Change password while logged in | Needs an email service |
-| Admin data import, training and scenario editing | Admins publish already-trained model versions; data and training run through `pipeline/` | Training takes minutes and needs the raw data on the server |
+| OneMap search | Offline list of 9,576 HDB blocks with postal codes (new blocks are located with OneMap during the monthly update) | No API key needed to run it |
+| Firebase Authentication | Accounts in the app's own database (scrypt hashes, server-side sessions, emailed codes) | No Firebase project or keys needed |
 | PostgreSQL | SQLite with the same tables | Runs with no database server |
-| Highest floor from HDB property data | Highest floor recorded in resales since 2017 | Same data source as the model; a block's top floors may never have been sold |
+| Scheduled job for the monthly update | A background thread in the web service starts the update process | One free service; same `app.updater` code a scheduled job would run |
+| Extra-detail effects learned from data | Administrator-set effects, capped and shown separately from the model | Sale records do not include renovations or fittings |
+| Highest floor from HDB property data | Highest floor recorded in resales since 2017 | Same data source as the model |
 
 ## Data sources
 
@@ -215,11 +227,13 @@ Validation problems return `{code, message, field, suggestions}` so the form can
 ```
 backend/
   app/        main.py (routes), estimator.py (valuation, block limits, future prices), outlook.py (market model),
-              features.py, store.py (predictions, saved), accounts.py (accounts, sessions, plans, audit),
-              insights.py (town comparison), report.py (PDF report), schemas.py
+              features.py, store.py (predictions, saved), accounts.py (sign-up, verification, sessions, profiles,
+              plans, audit), mailer.py (email), details.py (extra property details), dashboard.py,
+              updater.py (monthly automatic update), insights.py (town comparison), report.py (PDF report), schemas.py
   pipeline/   prepare_data.py, train.py, train_outlook.py, build_mrt_stations.py (optional: refreshes the station list)
   data/raw/   transaction, location, economic and postal code data
-  tests/      API tests (test_api.py: predictions; test_accounts.py: accounts, saving, comparison, report, admin)
+  tests/      test_api.py (visitor limits, predictions), test_accounts.py (sign-up, login, reset, profile, saving,
+              payments, Premium), test_dashboard_details.py, test_admin_updates.py (admin, automatic update)
 frontend/     React (Vite); src/components: Home, Notes, PredictForm, AddressInput, ResultView, OutlookPage, AccountPage,
               SavedPage, ComparePage, PremiumPage, AdminPage, art (illustrations drawn from model output), ui, Footer;
               src/notes.js holds the three method notes

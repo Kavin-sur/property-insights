@@ -98,6 +98,13 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
   const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B)
   const grid = []
   for (let v = lo; v <= hi + 1; v += step) grid.push(v)
+  // line-end names, moved apart when two lines finish close together
+  const ends = series.map((s) => Y(s.points.at(-1).predicted_price))
+  if (ends.length === 2 && Math.abs(ends[0] - ends[1]) < 20) {
+    const mid = (ends[0] + ends[1]) / 2, up = ends[0] <= ends[1] ? 0 : 1
+    ends[up] = mid - 10
+    ends[1 - up] = mid + 10
+  }
   const show = (e, label, p) => {
     const box = wrap.current.getBoundingClientRect()
     setTip({ x: e.clientX - box.left, y: e.clientY - box.top, label, p })
@@ -116,7 +123,7 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
           const bot = [...ps].reverse().map((p) => `${X(p.years)},${Y(p.lower_bound)}`).join(' ')
           return <polygon key={s.name + 'b'} points={`${top} ${bot}`} fill={s.band} opacity=".55" className="band" />
         })}
-        {series.map((s) => {
+        {series.map((s, i) => {
           const ps = [{ years: 0, predicted_price: today }, ...s.points]
           const last = ps[ps.length - 1]
           return (
@@ -126,7 +133,7 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
                 <circle key={p.years} cx={X(p.years)} cy={Y(p.predicted_price)} r="6" fill={s.color} stroke="#fff" strokeWidth="2"
                   onMouseMove={(e) => show(e, s.name, p)} onMouseLeave={() => setTip(null)} style={{ cursor: 'default' }} />
               ))}
-              {!lockedFrom && <text x={X(last.years) + 12} y={Y(last.predicted_price) + 5} className="dl">{s.name}</text>}
+              {!lockedFrom && <text x={X(last.years) + 12} y={ends[i] + 5} className="dl">{s.name}</text>}
             </g>
           )
         })}

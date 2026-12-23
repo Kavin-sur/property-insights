@@ -1,8 +1,9 @@
-import { useState } from 'react'
 import { MiniTimeline, BlockArt, NoteArt } from './art'
 import { useHomeData } from '../useHomeData'
 import { FactorBars, HdbArt } from './ui'
 import { NOTES } from '../notes'
+import { FEATURE_GROUPS } from '../features'
+import Pricing from './Pricing'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
 
 const BLUE = 'var(--blue)', CORAL = 'var(--dn)'
@@ -13,7 +14,8 @@ const COMPARE = [
   ['Reasons described in general terms, if at all', 'What each feature adds or takes away, in dollars'],
   ['Today’s value only', 'Predictions 1, 3, 5 and 10 years ahead'],
   ['No view of how the economy could change it', 'Six economic scenarios to compare'],
-  ['A valuation that leads to a seller’s agent', 'No agent and no sign-up needed to get a prediction'],
+  ['A valuation that leads to a seller’s agent', 'No agent and no sales calls, just your own estimate'],
+  ['The same page for everyone', 'A dashboard built around what you are looking for'],
 ]
 
 const SOURCES = [
@@ -25,13 +27,11 @@ const SOURCES = [
   ['LTA', 'Opening dates of new MRT stations'],
 ]
 
-export default function Home({ meta, onLookup }) {
-  const [q, setQ] = useState('')
+export default function Home({ meta }) {
   const { ex, block, outlook } = useHomeData()
   const base = ex?.future[0], alt = ex?.future[1]
   const bt = meta.model.outlook.backtest
   const u = ex?.inputs_used
-  const submit = (e) => { e.preventDefault(); if (q.trim()) onLookup(q.trim()) }
   const [featured, ...others] = NOTES
 
   return (
@@ -40,17 +40,14 @@ export default function Home({ meta, onLookup }) {
       <section className="h-hero h-wrap">
         <div className="h-hero-text">
           <h1 className="h-h1">What your HDB flat is worth today,<br /> and in ten years</h1>
-          <p className="h-lede">Enter a block or postal code. We estimate today’s resale price from {meta.model.data_period.sales.toLocaleString('en-SG')} recorded sales, then project it 1, 3, 5 and 10 years ahead under the economic outlook you choose.</p>
-          <form className="h-lookup" onSubmit={submit}>
-            <label htmlFor="home-q">Postal code or block and street</label>
-            <div className="h-field">
-              <input id="home-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 520275" autoComplete="off" />
-              <button className="pill primary" type="submit">Predict</button>
-            </div>
-            <div className="h-tries">Try {['520275', '683297', '822270'].map((p) => <button key={p} type="button" onClick={() => onLookup(p)}>{p}</button>)}</div>
-          </form>
+          <p className="h-lede">Check any HDB flat by its block or postal code. We estimate today’s resale price from {meta.model.data_period.sales.toLocaleString('en-SG')} recorded sales, then project it 1, 3, 5 and 10 years ahead under the economic outlook you choose.</p>
+          <div className="h-ctas">
+            <a className="pill primary lg" href="#/signup">Create a free account</a>
+            <a className="pill line lg" href="#/features">See every feature</a>
+          </div>
+          <p className="h-trust" style={{ margin: '14px 0 0' }}>Free for good: today’s price, 3-year predictions, extra details about your flat and a dashboard of your own. Premium looks out to 10 years.</p>
           <div className="h-second">
-            <a className="pill line" href="#/notes/testing">How predictions are made</a>
+            <a className="h-link" href="#/notes/testing">How predictions are made</a>
             <span className="h-trust">Built on HDB resale records and the HDB Resale Price Index, with economic data from SingStat and MAS.</span>
           </div>
         </div>
@@ -82,6 +79,23 @@ export default function Home({ meta, onLookup }) {
           <div><b>{bt['5'].mean_abs_error_pct}%</b><span>typical error of 5‑year market forecasts since 2005, against {bt['5'].average_growth_mean_abs_error_pct}% for long-run average growth</span></div>
           <div><b>51</b><span>new MRT stations since 2022, each counted from its opening date</span></div>
           <div><b>{meta.scenarios.length}</b><span>economic scenarios, from higher interest rates to more new flats</span></div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------ everything it does */}
+      <section className="h-band h-wrap">
+        <div className="h-head row">
+          <h2 className="h-h2">Everything you get with an account</h2>
+          <a className="h-link" href="#/features">All features and plans</a>
+        </div>
+        <div className="lf-grid">
+          {FEATURE_GROUPS.map((g) => (
+            <a key={g.id} className="lf-card" href="#/features">
+              <i className={`field-${g.field}`} aria-hidden="true" />
+              <h3>{g.title}</h3>
+              <ul>{g.items.map((f) => <li key={f.name}>{f.name}{f.plan === 'premium' && <span className="ftag premium">Premium</span>}</li>)}</ul>
+            </a>
+          ))}
         </div>
       </section>
 
@@ -122,7 +136,7 @@ export default function Home({ meta, onLookup }) {
           <div className="h-ftext">
             <h3>Today’s price, with the reasons</h3>
             <p>The valuation model learned from every HDB resale since 2017. For each flat it shows a price, a range that held for {Math.round(meta.model.metrics.interval_observed_coverage * 100)}% of recent sales, and how much each feature adds or takes away, from remaining lease to distance to the MRT.</p>
-            <a className="h-link" href="#/predict">Get today’s price</a>
+            <a className="h-link" href="#/features">What the estimate includes</a>
           </div>
         </div>
         <div className="h-feature flip">
@@ -132,7 +146,7 @@ export default function Home({ meta, onLookup }) {
           <div className="h-ftext">
             <h3>Ten years ahead, under the economy you pick</h3>
             <p>Prices follow household incomes over the long run, and move with population, interest rates, new supply and cooling measures along the way. Compare the baseline with higher rates, a slowdown or stronger growth, and see which factor moves the price most.</p>
-            <a className="h-link" href="#/outlook">Compare scenarios</a>
+            <a className="h-link" href="#/features">Scenarios and the 10-year view</a>
           </div>
         </div>
         <div className="h-feature">
@@ -171,15 +185,24 @@ export default function Home({ meta, onLookup }) {
         </div>
       </section>
 
+      {/* ------------------------------------------------ plans */}
+      <section className="h-band h-wrap">
+        <div className="h-head row">
+          <h2 className="h-h2">Free to start. Premium when you want the long view.</h2>
+          <a className="h-link" href="#/pricing">Compare the plans in full</a>
+        </div>
+        <Pricing meta={meta} user={null} compact />
+      </section>
+
       {/* ------------------------------------------------ closing */}
       <section className="h-wrap h-close-wrap">
         <div className="h-close field-coral">
           <div className="h-close-text">
           <h2 className="h-h2">See where your flat is heading</h2>
-          <p>It takes a postal code and a few seconds. The free plan covers today’s price and the next three years. A free account lets you save predictions, and Premium adds the 5 and 10-year views, every scenario, comparisons and PDF reports.</p>
+          <p>Create an account with your email, tell us what you are looking for, and check your first flat in under two minutes. Your dashboard is ready as soon as you sign up.</p>
           <div className="h-close-acts">
-            <a className="pill dark" href="#/predict">Predict my flat</a>
-            <a className="pill line" href="#/outlook">Explore the market outlook</a>
+            <a className="pill dark" href="#/signup">Create a free account</a>
+            <a className="pill line" href="#/login">Log in</a>
           </div>
           </div>
           <div className="h-close-art"><HdbArt /></div>

@@ -2,7 +2,7 @@
 // Sign-in uses an HttpOnly session cookie set by the server, so no token is kept in JavaScript.
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || body?.detail || `Request failed (${status})`)
+    super(body?.message || body?.detail || 'Something went wrong on our side. Please try again.')
     this.status = status
     this.code = body?.code
     this.field = body?.field
@@ -20,7 +20,7 @@ async function send(path, { json, ...options } = {}) {
     return await fetch(path, { credentials: 'same-origin', ...options, headers })
   } catch (e) {
     if (e.name === 'AbortError') throw e
-    throw new ApiError(0, { message: 'Cannot reach the prediction service. Check that the backend is running.' })
+    throw new ApiError(0, { message: 'We cannot reach Property Insights right now. Check your connection and try again.' })
   }
 }
 
@@ -29,8 +29,10 @@ async function fail(res) {
   // FastAPI's own validation errors arrive as {detail: [...]}
   if (Array.isArray(body?.detail)) {
     const d = body.detail[0]
-    throw new ApiError(res.status, { message: d.msg, field: d.loc?.[d.loc.length - 1], code: 'invalid_input' })
+    throw new ApiError(res.status, { message: 'One of the answers is missing or not valid. Check the form and try again.', field: d.loc?.[d.loc.length - 1], code: 'invalid_input' })
   }
+  // the session expired or was ended from another device: the app sends the user to log in, then back here
+  if (body?.code === 'login_required') window.dispatchEvent(new Event('session-ended'))
   throw new ApiError(res.status, body)
 }
 
@@ -69,15 +71,27 @@ export async function downloadReport(id) {
 // ---------------------------------------------------------------- accounts
 export const getMe = () => request('/api/auth/me')
 export const login = (email, password, remember) => request('/api/auth/login', { method: 'POST', json: { email, password, remember } })
-export const register = (name, email, password) => request('/api/auth/register', { method: 'POST', json: { name, email, password } })
 export const logout = () => request('/api/auth/logout', { method: 'POST' })
+// Creating an account: 1) email a code, 2) check the code (returns a sign-up ticket), 3) details, profile and terms.
+export const signupStart = (email) => request('/api/auth/signup/start', { method: 'POST', json: { email } })
+export const signupVerify = (email, code) => request('/api/auth/signup/verify', { method: 'POST', json: { email, code } })
+export const signupComplete = (body) => request('/api/auth/signup/complete', { method: 'POST', json: body })
+export const forgotPassword = (email) => request('/api/auth/password/forgot', { method: 'POST', json: { email } })
+export const resetPassword = (email, code, new_password) => request('/api/auth/password/reset', { method: 'POST', json: { email, code, new_password } })
+// Demonstration mode only: the emails the site would have sent to an address
+export const demoInbox = (email) => request(`/api/demo/inbox?email=${encodeURIComponent(email)}`)
 export const changePassword = (current_password, new_password) =>
   request('/api/account/password', { method: 'POST', json: { current_password, new_password } })
+export const updateProfile = (name, profile) => request('/api/account/profile', { method: 'PUT', json: { name, profile } })
+export const deleteAccount = (password) => request('/api/account/delete', { method: 'POST', json: { password } })
+export const getDashboard = () => request('/api/dashboard')
+export const getCategories = () => request('/api/categories')
 // A new idempotency key per attempt; a network retry of the same attempt would reuse it.
 export const subscribe = (scenario, request_key = crypto.randomUUID()) =>
   request('/api/subscription', { method: 'POST', json: { scenario, request_key } })
 export const getPayments = () => request('/api/subscription/payments')
 export const cancelSubscription = () => request('/api/subscription/cancel', { method: 'POST' })
+export const resumeSubscription = () => request('/api/subscription/resume', { method: 'POST' })
 
 // ---------------------------------------------------------------- saved predictions and comparison
 export const savePrediction = (prediction_id, label) => request('/api/saved', { method: 'POST', json: { prediction_id, label } })
@@ -93,16 +107,28 @@ export const compareSaved = (ids) => request(`/api/compare/saved?${qs(ids.map((i
 export const adminOverview = () => request('/api/admin/overview')
 export const adminUsers = () => request('/api/admin/users')
 export const adminUpdateUser = (id, changes) => request(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', json: changes })
-export const adminModels = () => request('/api/admin/models')
-export const adminActivateModel = (model_id) => request('/api/admin/models/activate', { method: 'POST', json: { model_id } })
+export const adminCategories = () => request('/api/admin/categories')
+export const adminAddCategory = (body) => request('/api/admin/categories', { method: 'POST', json: body })
+export const adminEditCategory = (id, body) => request(`/api/admin/categories/${encodeURIComponent(id)}`, { method: 'PUT', json: body })
+export const adminCategoryStatus = (id, status) => request(`/api/admin/categories/${encodeURIComponent(id)}`, { method: 'PATCH', json: { status } })
+export const adminUpdates = () => request('/api/admin/updates')
 
 // ---------------------------------------------------------------- formatting
 export const sgd = (n) => 'S$' + Math.round(n).toLocaleString('en-SG')
 export const sgdK = (n) => 'S$' + Math.round(n / 1000).toLocaleString('en-SG') + 'k'
 export const signed = (n) => (n >= 0 ? '+' : '−') + sgd(Math.abs(n))
 export const pct = (n, d = 1) => `${(n * 100).toFixed(d)}%`
-export const titleCase = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+export const titleCase = (s) => s.toLowerCase().replace(/\b(\d*)([a-z])/g, (_, n, c) => n + c.toUpperCase()).replace(/(['’])S\b/g, '$1s')
 export const flatLabel = (t) => titleCase(t).replace(' Room', '-room')
 export const storeyLabel = (r) => r.split(' TO ').map(Number).join(' to ')
 export const dateLabel = (iso) => new Date(iso).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
 export const initials = (name) => (name.match(/\p{L}+/gu) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+export const townLabel = titleCase
+// Profile choices as people read them
+export const CHOICE_LABELS = {
+  marital_status: { single: 'Single', engaged: 'Engaged', married: 'Married', divorced: 'Divorced', widowed: 'Widowed' },
+  gender: { female: 'Female', male: 'Male', other: 'Other', prefer_not_to_say: 'Prefer not to say' },
+  intent: { buying: 'Buying a flat', selling: 'Selling a flat', investing: 'Investing', exploring: 'Just exploring' },
+  budget_range: { under_400k: 'Under S$400k', '400k_600k': 'S$400k to S$600k', '600k_800k': 'S$600k to S$800k', '800k_1m': 'S$800k to S$1m', over_1m: 'Over S$1m', not_sure: 'Not sure yet' },
+  household_size: { 1: '1 person', 2: '2 people', 3: '3 people', 4: '4 people', '5+': '5 or more' },
+}

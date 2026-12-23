@@ -1,23 +1,29 @@
-"""FastAPI application: current and future price prediction prototype (HDB resale flats).
+"""FastAPI application: current and future price prediction for HDB resale flats.
 
 Run:  uvicorn app.main:app --reload        (from the backend folder)
 Docs: http://localhost:8000/docs
 
-Accounts
-- Public users can predict without an account (free features).
-- Registered users can save predictions. Premium users (simulated payment, SUBSCRIPTION and SIM_PAYMENT) also
-  get the 10-year prediction, economic scenarios, the factor breakdown, comparisons and the PDF report.
-- Estimates made while signed in belong to the account; guest estimates are claimed at sign-in (Section 9.2.1).
-- Admins manage accounts and model versions on the admin page, and can use every Premium feature.
-The server decides what each user receives from the signed-in account (NFR-13); the interface only
-reflects it. The first admin is created from the ADMIN_EMAIL and ADMIN_PASSWORD environment variables.
+Who can do what (the server decides from the signed-in account; the interface only reflects it)
+- Unregistered visitors see the landing, features and pricing pages and an example prediction. They cannot enter
+  an address: every address lookup and prediction needs an account, so the data cannot be scraped anonymously.
+- Creating an account needs a verified email address (see accounts.py) and a short profile that shapes the
+  dashboard.
+- Registered users have a dashboard, predict prices (with optional extra property details), see 1 and 3-year
+  predictions and save predictions.
+- Premium users (simulated payment) also get 5 and 10-year predictions, economic scenarios, the economic factor
+  breakdown, comparisons and PDF reports.
+- Admins manage accounts and the extra property detail categories, and read usage figures and the record of the
+  automatic data updates. They do not train or publish models: the monthly update does that by itself
+  (updater.py), and publishes a new model only when it passes its checks.
+The first admin is created from the ADMIN_EMAIL and ADMIN_PASSWORD environment variables.
 """
 
 from __future__ import annotations
 
-import json
 import os
+import secrets
 import threading
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,37 +31,76 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .accounts import PREMIUM_PRICE_SGD, AccountProblem, AccountStore
-from .estimator import Estimator, ValidationProblem
+from . import details as detail_rules
+from . import mailer
+from .accounts import (
+    AGE_RANGES,
+    BUDGETS,
+    GENDERS,
+    HOUSEHOLD,
+    INTENTS,
+    MARITAL,
+    MAX_TOWNS,
+    PREMIUM_PRICE_SGD,
+    AccountProblem,
+    AccountStore,
+)
+from .dashboard import Dashboard
+from .details import CategoryStore, DetailProblem
+from .estimator import FREE_HORIZONS, HORIZONS, Estimator, ValidationProblem
 from .insights import TownStats
 from .report import build_report
 from .schemas import (
-    ActivateModel,
     AdminUserUpdate,
+    CategoryIn,
+    CategoryStatus,
+    DeleteAccount,
+    EmailOnly,
     LabelUpdate,
     LoginRequest,
     PasswordChange,
     PredictionRequest,
-    RegisterRequest,
+    ProfileUpdate,
+    ResetPassword,
     SaveRequest,
+    SignupComplete,
+    SignupVerify,
     SubscribeRequest,
 )
 from .store import PredictionStore, SaveProblem, open_db, summary
+from .updater import SGT, Schedule, Updater
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 PROCESSED = ROOT / "data" / "processed"
 FRONTEND = ROOT.parent / "frontend" / "dist"
-GUEST_COOKIE = "guest_token"
 SESSION_COOKIE = "pi_session"
+BROWSER_COOKIE = "pi_browser"  # demonstration mode only: whose on-screen inbox this is
 
-app = FastAPI(title="Real Estate Price Prediction – Prototype API", version="0.3.0")
+app = FastAPI(title="Property Insights API", version="0.4.0")
 estimator = Estimator()
 towns = TownStats(PROCESSED, estimator.index_factor, estimator.meta()["today"]["label"])
+dashboard = Dashboard(towns)
 _conn, _lock = open_db(Path(os.environ.get("APP_DB", ROOT / "data" / "app.sqlite3")))
-accounts = AccountStore(_conn, _lock)  # first: the prediction tables reference app_user
+accounts = AccountStore(_conn, _lock)  # first: the other tables reference app_user
 store = PredictionStore(_conn, _lock)
+categories = CategoryStore(_conn, _lock)
+updater = Updater(_conn, _lock)
 _model_lock = threading.Lock()
+_example: dict | None = None
+
+
+def reload_models() -> None:
+    """Called after the automatic update publishes: new predictions use the new data and models at once."""
+    global estimator, towns, dashboard, _example
+    with _model_lock:
+        estimator = Estimator()
+        towns = TownStats(PROCESSED, estimator.index_factor, estimator.meta()["today"]["label"])
+        dashboard = Dashboard(towns)
+        _example = None
+
+
+schedule = Schedule(updater, reload_models)
 
 if os.environ.get("ADMIN_EMAIL") and os.environ.get("ADMIN_PASSWORD"):
     accounts.ensure_admin(
@@ -88,6 +133,11 @@ async def _save(_: Request, exc: SaveProblem):
     return problem(exc.status, exc.code, exc.message)
 
 
+@app.exception_handler(DetailProblem)
+async def _detail(_: Request, exc: DetailProblem):
+    return problem(exc.status, exc.code, exc.message, exc.field)
+
+
 # ------------------------------------------------------------------ request checks
 @app.middleware("http")
 async def same_origin_writes(request: Request, call_next):
@@ -101,7 +151,10 @@ async def same_origin_writes(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    elif request.url.path.startswith("/assets/"):
+        response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     return response
 
@@ -142,7 +195,7 @@ def is_premium(user: dict | None) -> bool:
     return bool(user and user["premium"])
 
 
-# ------------------------------------------------------------------ public data
+# ------------------------------------------------------------------ open to everyone
 @app.get("/api/health")
 def health():
     return {
@@ -154,21 +207,46 @@ def health():
 
 @app.get("/api/meta")
 def meta():
-    return estimator.meta() | {"premium_price_sgd": PREMIUM_PRICE_SGD}
+    """What the pages need before anyone signs in: model facts for the landing page and the sign-up choices."""
+    return estimator.meta() | {
+        "premium_price_sgd": PREMIUM_PRICE_SGD,
+        "mail_mode": mailer.mode(),
+        "towns": towns.towns,
+        "town_regions": TOWN_REGIONS,
+        "flat_types": towns.flat_types,
+        "profile_choices": {
+            "age_range": AGE_RANGES,
+            "marital_status": MARITAL,
+            "gender": GENDERS,
+            "household_size": HOUSEHOLD,
+            "intent": INTENTS,
+            "budget_range": BUDGETS,
+            "max_towns": MAX_TOWNS,
+        },
+    }
 
 
-@app.get("/api/addresses")
-def addresses(q: str = Query(min_length=1, max_length=80), limit: int = Query(8, ge=1, le=20)):
-    """Search by block and street, or by postal code (full or partial)."""
-    return estimator.search(q, limit)
+# planning regions used to group towns on the sign-up form (URA's five regions)
+TOWN_REGIONS = {
+    "Central": [
+        "BISHAN",
+        "BUKIT MERAH",
+        "BUKIT TIMAH",
+        "CENTRAL AREA",
+        "GEYLANG",
+        "KALLANG/WHAMPOA",
+        "MARINE PARADE",
+        "QUEENSTOWN",
+        "TOA PAYOH",
+    ],
+    "East": ["BEDOK", "PASIR RIS", "TAMPINES"],
+    "North": ["SEMBAWANG", "WOODLANDS", "YISHUN"],
+    "North-East": ["ANG MO KIO", "HOUGANG", "PUNGGOL", "SENGKANG", "SERANGOON"],
+    "West": ["BUKIT BATOK", "BUKIT PANJANG", "CHOA CHU KANG", "CLEMENTI", "JURONG EAST", "JURONG WEST"],
+}
 
 
-@app.get("/api/blocks/{address}")
-def block(address: str):
-    """What exists at an address: flat types, floor-area ranges, flat models, storey ranges and lease."""
-    return estimator.block(address)
-
-
+EXAMPLE_BLOCK = "683297"  # 297C Choa Chu Kang Ave 2, near the Jurong Region Line
 EXAMPLE = {
     "property_type": "hdb",
     "address": "520275",
@@ -176,28 +254,167 @@ EXAMPLE = {
     "floor_area_sqm": 105,
     "storey_range": "10 TO 12",
 }
-_example: dict | None = None
 
 
 @app.get("/api/example")
 def example():
-    """A fixed example for the home page: baseline and slowdown predictions for one flat. Not stored."""
+    """Fixed examples for the landing page and the notes, the only model output visitors see: baseline and slowdown
+    predictions for one flat, one block near a new MRT station, and the national outlook. Nothing is stored, and
+    visitors cannot choose the address."""
     global _example
     if _example is None:
         req = PredictionRequest(**EXAMPLE, scenario="slowdown")
         _example = estimator.predict(req, ["baseline", "slowdown"], True)
         _example["lease_curve"] = estimator.lease_curve(req)
+        _example["example_block"] = estimator.block(EXAMPLE_BLOCK)
+        _example["outlook"] = estimator.outlook_series(estimator.outlook.baseline)
     return _example
 
 
+# ------------------------------------------------------------------ creating an account and signing in
+def start_session(request: Request, response: Response, user: dict, remember: bool) -> dict:
+    token, life = accounts.start_session(user["user_id"], remember)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        secure=is_https(request),
+        samesite="lax",
+        max_age=int(life.total_seconds()) if remember else None,
+    )
+    return {"user": user}
+
+
+@app.post("/api/auth/signup/start", status_code=202)
+def signup_start(body: EmailOnly, request: Request, response: Response):
+    """Step 1: email a 6-digit code. The answer is the same whether or not the address has an account."""
+    if mailer.mode() == "demo":
+        browser = request.cookies.get(BROWSER_COOKIE) or secrets.token_urlsafe(24)
+        response.set_cookie(
+            BROWSER_COOKIE, browser, httponly=True, secure=is_https(request), samesite="lax", max_age=30 * 86400
+        )
+        if not accounts.exists(body.email):
+            mailer.demo_claim(body.email, browser)
+    return accounts.signup_start(body.email, client_address(request))
+
+
+@app.post("/api/auth/signup/verify")
+def signup_verify(body: SignupVerify):
+    """Step 2: a correct code returns a sign-up ticket."""
+    return accounts.signup_verify(body.email, body.code)
+
+
+@app.post("/api/auth/signup/complete", status_code=201)
+def signup_complete(body: SignupComplete, request: Request, response: Response):
+    """Step 3: password and profile; the account is created and signed in."""
+    profile = AccountStore.check_profile(body.profile.model_dump(), set(towns.towns), set(towns.flat_types))
+    user = accounts.signup_complete(body.signup_ticket, body.name, body.password, profile)
+    return start_session(request, response, user, body.remember)
+
+
+@app.get("/api/demo/inbox")
+def demo_inbox(request: Request, email: str = Query(min_length=3, max_length=254)):
+    """Demonstration mode only (no email provider configured): the messages that would have been sent, shown only to
+    the browser that signed up with the address."""
+    if mailer.mode() != "demo":
+        raise HTTPException(status_code=404, detail="Not found.")
+    return mailer.demo_outbox(email, request.cookies.get(BROWSER_COOKIE))
+
+
+@app.post("/api/auth/login")
+def login(body: LoginRequest, request: Request, response: Response):
+    user = accounts.login(body.email, body.password, client_address(request))
+    return start_session(request, response, user, body.remember)
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response):
+    accounts.end_session(request.cookies.get(SESSION_COOKIE))
+    response.delete_cookie(SESSION_COOKIE, samesite="lax", secure=is_https(request), httponly=True)
+    return {"user": None}
+
+
+@app.get("/api/auth/me")
+def me(user: dict | None = Depends(current_user)):
+    return {"user": user}
+
+
+@app.post("/api/auth/password/forgot", status_code=202)
+def forgot_password(body: EmailOnly, request: Request):
+    return accounts.forgot_password(body.email, client_address(request))
+
+
+@app.post("/api/auth/password/reset")
+def reset_password(body: ResetPassword):
+    accounts.reset_password(body.email, body.code, body.new_password)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ the account
+@app.post("/api/account/password")
+def change_password(body: PasswordChange, request: Request, user: dict = Depends(require_user)):
+    accounts.change_password(
+        user["user_id"], body.current_password, body.new_password, request.cookies.get(SESSION_COOKIE)
+    )
+    return {"ok": True}
+
+
+@app.put("/api/account/profile")
+def update_profile(body: ProfileUpdate, user: dict = Depends(require_user)):
+    profile = AccountStore.check_profile(body.profile.model_dump(), set(towns.towns), set(towns.flat_types))
+    return {"user": accounts.update_profile(user["user_id"], body.name, profile)}
+
+
+@app.post("/api/account/delete")
+def delete_account(body: DeleteAccount, request: Request, response: Response, user: dict = Depends(require_user)):
+    accounts.delete_account(user["user_id"], body.password)
+    response.delete_cookie(SESSION_COOKIE, samesite="lax", secure=is_https(request), httponly=True)
+    return {"user": None}
+
+
+@app.get("/api/dashboard")
+def get_dashboard(user: dict = Depends(require_user)):
+    premium = is_premium(user)
+    horizons = HORIZONS if premium else FREE_HORIZONS
+    base = estimator.outlook.baseline
+    market = {
+        "label": estimator.meta()["today"]["label"],
+        "horizons": [{"years": h, "pct": round(estimator.outlook.change(base, h)["pct"], 1)} for h in horizons],
+        "locked": [] if premium else [5, 10],
+    }
+    saved = store.list_saved(user["user_id"])
+    return dashboard.build(user, saved, market, premium, store.count_for(user["user_id"]))
+
+
+# ------------------------------------------------------------------ for signed-in users: addresses and outlook
+@app.get("/api/addresses")
+def addresses(
+    q: str = Query(min_length=1, max_length=80), limit: int = Query(8, ge=1, le=20), _: dict = Depends(require_user)
+):
+    """Search by block and street, or by postal code (full or partial)."""
+    return estimator.search(q, limit)
+
+
+@app.get("/api/blocks/{address}")
+def block(address: str, _: dict = Depends(require_user)):
+    """What exists at an address: flat types, floor-area ranges, flat models, storey ranges and lease."""
+    return estimator.block(address)
+
+
+@app.get("/api/categories")
+def detail_categories(_: dict = Depends(require_user)):
+    """The extra property details users can add, grouped, with each option's adjustment."""
+    return {"categories": categories.all(), "cap_pct": detail_rules.TOTAL_CAP_PCT, "this_year": this_year()}
+
+
 @app.get("/api/scenarios")
-def scenarios(user: dict | None = Depends(current_user)):
+def scenarios(user: dict = Depends(require_user)):
     premium = is_premium(user)
     return [s | {"locked": not (premium or s["is_baseline"])} for s in estimator.outlook.list()]
 
 
 @app.get("/api/outlook")
-def outlook(scenario: str = "baseline", user: dict | None = Depends(current_user)):
+def outlook(scenario: str = "baseline", user: dict = Depends(require_user)):
     """National HDB price index: history and the forecast under a scenario (Premium for non-baseline scenarios)."""
     check_scenario(scenario, is_premium(user))
     return estimator.outlook_series(scenario)
@@ -215,36 +432,44 @@ def check_scenario(code: str, premium: bool) -> None:
         )
 
 
+def this_year() -> int:
+    return datetime.now(SGT).year
+
+
 # ------------------------------------------------------------------ predictions
+def compute(req: PredictionRequest, scen: list[str], premium: bool) -> tuple[dict, list[dict]]:
+    """The model's prediction with the user's extra details applied (not stored)."""
+    result = estimator.predict(req, scen, premium)
+    items = categories.resolve(
+        [d.model_dump() for d in req.details], result["inputs_used"]["lease_commence_year"], this_year()
+    )
+    detail_rules.apply(result, items, this_year())
+    return result, items
+
+
 @app.post("/api/predictions")
-def create_prediction(
-    req: PredictionRequest, request: Request, response: Response, user: dict | None = Depends(current_user)
-):
+def create_prediction(req: PredictionRequest, user: dict = Depends(require_user)):
     premium = is_premium(user)
     check_scenario(req.scenario, premium)
     scen = [estimator.outlook.baseline] + ([req.scenario] if req.scenario != estimator.outlook.baseline else [])
-    result = estimator.predict(req, scen, premium)
+    result, items = compute(req, scen, premium)
     result["prediction_id"] = store.new_id()
-    if user:  # authenticated requests are linked to their owner
-        store.save(result, req.model_dump(), user["user_id"], None)
-    else:  # anonymous ones to an opaque guest session
-        token = request.cookies.get(GUEST_COOKIE) or store.new_token()
-        store.save(result, req.model_dump(), None, token)
-        response.set_cookie(
-            GUEST_COOKIE, token, httponly=True, secure=is_https(request), samesite="lax", max_age=7 * 24 * 3600
-        )
+    store.save(result, req.model_dump(), user["user_id"])
+    categories.record(result["prediction_id"], items)
     return result | {"saved_at": None, "label": None}
 
 
-def load_prediction(prediction_id: str, request: Request, user: dict | None) -> dict | None:
+def load_prediction(prediction_id: str, user: dict) -> dict | None:
     """Load a stored estimate. For a Premium user, one made on the Free plan gains the Premium parts, saved for
     good, as long as nothing it showed would change. Otherwise it is marked so the page can offer to predict again."""
-    snap = store.get(prediction_id, request.cookies.get(GUEST_COOKIE), user and user["user_id"])
+    snap = store.get(prediction_id, user["user_id"])
     if snap is None or not is_premium(user) or snap.get("access", {}).get("plan") != "free":
         return snap
     try:
-        up = estimator.premium_version(snap, PredictionRequest(**snap["request"]))
-    except ValidationProblem:  # the flat can no longer be predicted, for example after a data update
+        req = PredictionRequest(**snap["request"])
+        new, _ = compute(req, [f["scenario"] for f in snap["future"]], True)
+        up = estimator.premium_version(snap, new)
+    except (ValidationProblem, DetailProblem):  # the flat or a detail can no longer be predicted as before
         up = None
     if up is None:
         snap["access"]["premium_needs_new_prediction"] = True
@@ -254,16 +479,16 @@ def load_prediction(prediction_id: str, request: Request, user: dict | None) -> 
 
 
 @app.get("/api/predictions/{prediction_id}")
-def get_prediction(prediction_id: str, request: Request, user: dict | None = Depends(current_user)):
-    snap = load_prediction(prediction_id, request, user)
+def get_prediction(prediction_id: str, user: dict = Depends(require_user)):
+    snap = load_prediction(prediction_id, user)
     if snap is None:  # same answer whether it does not exist or belongs to someone else
         raise HTTPException(status_code=404, detail="Prediction not found.")
     return snap
 
 
 @app.get("/api/predictions/{prediction_id}/report.pdf")
-def report(prediction_id: str, request: Request, user: dict = Depends(require_premium)):
-    snap = load_prediction(prediction_id, request, user)
+def report(prediction_id: str, user: dict = Depends(require_premium)):
+    snap = load_prediction(prediction_id, user)
     if snap is None:
         raise HTTPException(status_code=404, detail="Prediction not found.")
     pdf = build_report(snap, user["name"])
@@ -273,54 +498,7 @@ def report(prediction_id: str, request: Request, user: dict = Depends(require_pr
     )
 
 
-# ------------------------------------------------------------------ accounts
-def _login_response(request: Request, response: Response, user: dict, remember: bool) -> dict:
-    # claim this browser's guest estimates by presenting the same guest token (Section 9.2.1)
-    claimed = store.claim_guest(request.cookies.get(GUEST_COOKIE), user["user_id"])
-    token, life = accounts.start_session(user["user_id"], remember)
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=is_https(request),
-        samesite="lax",
-        max_age=int(life.total_seconds()) if remember else None,
-    )
-    return {"user": user, "claimed": claimed}
-
-
-@app.post("/api/auth/register", status_code=201)
-def register(body: RegisterRequest, request: Request, response: Response):
-    user = accounts.register(body.email, body.password, body.name)
-    return _login_response(request, response, user, remember=False)
-
-
-@app.post("/api/auth/login")
-def login(body: LoginRequest, request: Request, response: Response):
-    user = accounts.login(body.email, body.password, client_address(request))
-    return _login_response(request, response, user, body.remember)
-
-
-@app.post("/api/auth/logout")
-def logout(request: Request, response: Response):
-    accounts.end_session(request.cookies.get(SESSION_COOKIE))
-    response.delete_cookie(SESSION_COOKIE, samesite="lax", secure=is_https(request), httponly=True)
-    return {"user": None}
-
-
-@app.get("/api/auth/me")
-def me(user: dict | None = Depends(current_user)):
-    return {"user": user}
-
-
-@app.post("/api/account/password")
-def change_password(body: PasswordChange, request: Request, user: dict = Depends(require_user)):
-    accounts.change_password(
-        user["user_id"], body.current_password, body.new_password, request.cookies.get(SESSION_COOKIE)
-    )
-    return {"ok": True}
-
-
+# ------------------------------------------------------------------ subscription (simulated payment)
 @app.post("/api/subscription")
 def subscribe(body: SubscribeRequest, user: dict = Depends(require_user)):
     """Simulated payment: no card details are taken and nothing is charged. Retries reuse request_key."""
@@ -330,6 +508,12 @@ def subscribe(body: SubscribeRequest, user: dict = Depends(require_user)):
 @app.post("/api/subscription/cancel")
 def cancel_subscription(user: dict = Depends(require_user)):
     return {"user": accounts.cancel(user["user_id"])}
+
+
+@app.post("/api/subscription/resume")
+def resume_subscription(user: dict = Depends(require_user)):
+    """Take back a cancellation before the period ends. Nothing is paid for the month already covered."""
+    return {"user": accounts.resume(user["user_id"])}
 
 
 @app.get("/api/subscription/payments")
@@ -387,12 +571,10 @@ def compare_towns(
 
 
 @app.get("/api/compare/saved")
-def compare_saved(
-    request: Request, id: list[str] = Query(min_length=2, max_length=3), user: dict = Depends(require_premium)
-):
+def compare_saved(id: list[str] = Query(min_length=2, max_length=3), user: dict = Depends(require_premium)):
     out = []
     for pid in id:
-        snap = load_prediction(pid, request, user)
+        snap = load_prediction(pid, user)
         if snap is None or not snap.get("saved_at"):
             raise HTTPException(status_code=404, detail="Saved prediction not found.")
         out.append(summary(snap, pid, snap["saved_at"], snap["label"]))
@@ -400,64 +582,47 @@ def compare_saved(
 
 
 # ------------------------------------------------------------------ admin
-def _model_versions() -> list[dict]:
-    active_val = (ARTIFACTS / "ACTIVE").read_text().strip()
-    active_out = (ARTIFACTS / "OUTLOOK_ACTIVE").read_text().strip()
-    out = []
-    for d in sorted(p for p in ARTIFACTS.iterdir() if p.is_dir()):
-        if (d / "bundle.json").exists():
-            b = json.loads((d / "bundle.json").read_text())
-            m = b["metrics"]
-            out.append(
-                {
-                    "model_id": b["model_id"],
-                    "task": "valuation",
-                    "algorithm": b["algorithm"],
-                    "trained_at": b["trained_at"],
-                    "data": f"{b['data_period']['start']} to {b['data_period']['end']}",
-                    "active": d.name == active_val,
-                    "metrics": {
-                        "mape_pct": round(m["mape"] * 100, 2),
-                        "within_10pct": round(m["within_10pct"] * 100, 1),
-                        "interval_coverage_pct": round(m["interval_observed_coverage"] * 100, 1),
-                        "test_sales": m["test_sales"],
-                    },
-                }
-            )
-        elif (d / "outlook.json").exists():
-            b = json.loads((d / "outlook.json").read_text())
-            out.append(
-                {
-                    "model_id": b["model_id"],
-                    "task": "market_outlook",
-                    "algorithm": b["method"].split(":")[0],
-                    "trained_at": b["trained_at"],
-                    "data": b["trained_on"],
-                    "active": d.name == active_out,
-                    "metrics": {f"mae_{k}y_pct": v["mean_abs_error_pct"] for k, v in b["backtest"].items()},
-                }
-            )
-    return sorted(out, key=lambda x: (x["task"], x["trained_at"]), reverse=True)
+def live_models() -> dict:
+    b, o = estimator.bundle, estimator.outlook.bundle
+    m = b["metrics"]
+    return {
+        "valuation": {
+            "model_id": b["model_id"],
+            "trained_at": b["trained_at"],
+            "data": f"{b['data_period']['start']} to {b['data_period']['end']}",
+            "sales": b["data_period"]["sales"],
+            "mape_pct": round(m["mape"] * 100, 2),
+            "within_10pct": round(m["within_10pct"] * 100, 1),
+            "test_period": m["test_period"],
+        },
+        "market_outlook": {
+            "model_id": o["model_id"],
+            "trained_at": o["trained_at"],
+            "data": o["trained_on"],
+            "backtest_1y_pct": o["backtest"]["1"]["mean_abs_error_pct"],
+            "backtest_5y_pct": o["backtest"]["5"]["mean_abs_error_pct"],
+        },
+        "market_level": estimator.meta()["today"]["label"],
+    }
 
 
 @app.get("/api/admin/overview")
 def admin_overview(_: dict = Depends(require_admin)):
     tx = towns.tx
+    runs = updater.runs(1)
     return {
         "accounts": accounts.counts(),
+        "analytics": accounts.analytics(),
         "predictions": store.counts(),
         "data": {
             "transactions": int(len(tx)),
             "period": f"{tx.month.min():%b %Y} – {tx.month.max():%b %Y}",
             "towns": len(towns.towns),
             "blocks": int(len(estimator.blocks)),
-            "market_level": estimator.meta()["today"],
         },
-        "models": {"valuation": estimator.bundle["model_id"], "market_outlook": estimator.outlook.bundle["model_id"]},
-        "scenarios": [
-            {"code": s["code"], "name": s["name"], "is_baseline": s["is_baseline"]} for s in estimator.outlook.list()
-        ],
-        "scenario_version": estimator.outlook.scenario_version,
+        "models": live_models(),
+        "updates": schedule.info() | {"last_run": runs[0] if runs else None},
+        "categories": len(categories.all()),
         "audit": accounts.audit_log(),
     }
 
@@ -476,37 +641,46 @@ def admin_update_user(user_id: str, body: AdminUserUpdate, admin: dict = Depends
     return accounts.admin_update(admin, user_id, changes)
 
 
-@app.get("/api/admin/models")
-def admin_models(_: dict = Depends(require_admin)):
-    return _model_versions()
+@app.get("/api/admin/categories")
+def admin_categories(_: dict = Depends(require_admin)):
+    usage = categories.usage()
+    return {
+        "categories": [c | {"used": usage.get(c["category_id"], 0)} for c in categories.all(include_retired=True)],
+        "groups": detail_rules.GROUPS,
+        "limits": {
+            "option_pct": detail_rules.MAX_OPTION_PCT,
+            "total_pct": detail_rules.TOTAL_CAP_PCT,
+            "max_count": detail_rules.MAX_COUNT,
+        },
+    }
 
 
-@app.post("/api/admin/models/activate")
-def admin_activate(body: ActivateModel, admin: dict = Depends(require_admin)):
-    """Publish a trained model version: new predictions use it at once; saved predictions keep theirs."""
-    global estimator, towns, _example
-    versions = {v["model_id"]: v for v in _model_versions()}
-    v = versions.get(body.model_id)
-    if v is None:
-        raise AccountProblem("not_found", "Model version not found.", "model_id", 404)
-    if v["active"]:
-        return {"models": _model_versions()}
-    pointer = ARTIFACTS / ("ACTIVE" if v["task"] == "valuation" else "OUTLOOK_ACTIVE")
-    with _model_lock:
-        previous = pointer.read_text()
-        pointer.write_text(body.model_id)
-        try:
-            new = Estimator()  # loads and checks the version before it is used
-        except Exception as e:  # noqa: BLE001 - any load failure must leave the old model in place
-            pointer.write_text(previous)
-            raise AccountProblem(
-                "model_load_failed", f"The model could not be loaded, nothing changed ({e}).", None, 500
-            ) from e
-        estimator = new
-        towns = TownStats(PROCESSED, estimator.index_factor, estimator.meta()["today"]["label"])
-        _example = None
-    accounts.audit(admin, "publish_model", body.model_id, f"{v['task']} (was {previous.strip()})")
-    return {"models": _model_versions()}
+@app.post("/api/admin/categories", status_code=201)
+def admin_create_category(body: CategoryIn, admin: dict = Depends(require_admin)):
+    c = categories.create(body.model_dump(), admin["email"])
+    accounts.audit(admin, "add_category", c["name"], f"{c['input_type']}, {len(c['options'])} options")
+    return c
+
+
+@app.put("/api/admin/categories/{category_id}")
+def admin_update_category(category_id: str, body: CategoryIn, admin: dict = Depends(require_admin)):
+    c = categories.update(category_id, body.model_dump())
+    opts = ", ".join(f"{o['label']} {o['effect_pct']:+g}%" for o in c["options"] if o["status"] == "active")
+    accounts.audit(admin, "edit_category", c["name"], opts[:300])
+    return c
+
+
+@app.patch("/api/admin/categories/{category_id}")
+def admin_category_status(category_id: str, body: CategoryStatus, admin: dict = Depends(require_admin)):
+    c = categories.set_status(category_id, body.status)
+    accounts.audit(admin, "retire_category" if body.status == "retired" else "restore_category", c["name"], None)
+    return c
+
+
+@app.get("/api/admin/updates")
+def admin_updates(_: dict = Depends(require_admin)):
+    """The automatic data updates: schedule, recent runs and the live models. Read-only."""
+    return {"schedule": schedule.info(), "runs": updater.runs(), "live": live_models()}
 
 
 # ------------------------------------------------------------------ the web app
@@ -522,7 +696,9 @@ if (FRONTEND / "index.html").exists():
             raise HTTPException(status_code=404, detail="Not found.")
         f = (FRONTEND / path).resolve()
         inside = f.is_relative_to(FRONTEND.resolve())
-        return FileResponse(f if path and inside and f.is_file() else FRONTEND / "index.html")
+        page = f if path and inside and f.is_file() else FRONTEND / "index.html"
+        # The page itself is checked for a newer version on every visit; the hashed files it loads never change
+        return FileResponse(page, headers={"Cache-Control": "no-cache"})
 else:
 
     @app.get("/", include_in_schema=False)

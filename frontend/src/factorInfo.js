@@ -15,6 +15,7 @@ const INFO = {
   'All other features': 'Everything not listed above, combined. Each adds or takes away only a little on its own.',
   market: 'How much HDB resale prices as a whole are expected to rise or fall, based on incomes, interest rates, supply and other economic factors.',
   ageing: 'Every year the flat has one year less of its lease, which lowers its value a little.',
+  details: 'Renovations and new fittings count less as they age. Each one wears off evenly over its useful life, from the year it was done.',
   new_mrt: 'A new MRT station opening nearby. When stations opened in 2019 to 2022, nearby flats gained about 2.1%, so it is added from the opening date.',
   gdp: 'How fast the economy grows. Faster growth raises incomes, which pushes prices up.',
   cpi: 'How fast prices in general rise. Higher inflation lifts incomes and property prices in dollar terms.',

@@ -38,15 +38,17 @@ def market_index(tx: pd.DataFrame) -> pd.DataFrame:
     return monthly
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    tx = pd.read_csv(RAW / "hdb_resale_2017_onwards.csv")
+def main(raw: Path = RAW, out: Path = OUT) -> dict:
+    """Build the processed files from the raw files. Folders are arguments so the automatic update can build into
+    a staging folder first and only replace the live files when the new model passes its checks."""
+    out.mkdir(parents=True, exist_ok=True)
+    tx = pd.read_csv(raw / "hdb_resale_2017_onwards.csv")
     n0 = len(tx)
     tx["month"] = pd.to_datetime(tx["month"], format="%Y-%m")
     tx["address"] = tx.block.astype(str).str.strip().str.upper() + " " + tx.street_name.str.strip().str.upper()
     tx = tx[(tx.resale_price > 0) & (tx.floor_area_sqm > 0)].copy()
 
-    coords = pd.read_csv(RAW / "hdb_block_coordinates.csv")[["address", "latitude", "longitude"]]
+    coords = pd.read_csv(raw / "hdb_block_coordinates.csv")[["address", "latitude", "longitude"]]
     coords["address"] = coords.address.str.strip().str.upper()
     coords = coords.drop_duplicates("address")
     tx = tx.merge(coords, on="address", how="inner")
@@ -55,7 +57,7 @@ def main():
     year_frac = tx.month.dt.year + (tx.month.dt.month - 1) / 12
     tx["remaining_lease_years"] = 99.0 - (year_frac - tx.lease_commence_date)
 
-    am = load_amenities(RAW)
+    am = load_amenities(raw)
     # distance features in batches, so memory stays low enough for small build machines (e.g. Render)
     parts = []
     for start in range(0, len(tx), CHUNK):
@@ -101,16 +103,17 @@ def main():
             "n_sales": int(len(g)),
         }
     blk["flat_types"] = blk.address.map(per_type)
-    postal = pd.read_csv(RAW / "hdb_block_postal_codes.csv", dtype={"postal_code": str})[["address", "postal_code"]]
+    postal = pd.read_csv(raw / "hdb_block_postal_codes.csv", dtype={"postal_code": str})[["address", "postal_code"]]
     blk = blk.merge(postal, on="address", how="left")
     now_loc = am.location_features(blk.latitude.values, blk.longitude.values, latest)
     for k, v in now_loc.items():
         blk[k] = v
 
-    tx.to_pickle(OUT / "transactions.pkl")
-    blk.to_pickle(OUT / "blocks.pkl")
-    idx.to_csv(OUT / "market_index.csv", index=False)
+    tx.to_pickle(out / "transactions.pkl")
+    blk.to_pickle(out / "blocks.pkl")
+    idx.to_csv(out / "market_index.csv", index=False)
     print(f"rows in {n0}, kept {len(tx)}; blocks {len(blk)}; months {tx.month.min():%Y-%m}..{latest:%Y-%m}")
+    return {"rows_in": int(n0), "rows_kept": int(len(tx)), "blocks": int(len(blk)), "latest_month": f"{latest:%Y-%m}"}
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
 """Train the HDB valuation model and write a versioned model bundle.
 
-Time-based split (no shuffling, so the evaluation mimics predicting future sales):
-  train          2017-01 .. 2022-12
-  conformalize   2023-01 .. 2023-06   (calibrates the prediction interval)
-  test           2023-07 .. 2024-03   (held-out metrics shown to users, FR-05)
+Time-based split (no shuffling, so the evaluation mimics predicting future sales). The split moves with the data:
+  test           the latest 9 months          (held-out metrics shown to users, FR-05)
+  conformalize   the 6 months before that     (calibrates the prediction interval)
+  train          everything earlier
+With data to March 2024 this gives train 2017-01..2022-12, conformalize 2023-01..06 and test 2023-07..2024-03.
 
 Target: sale price divided by the previous month's market level (SGD per sqm),
 so the model learns relative value and an estimate follows the latest market level.
@@ -48,14 +49,21 @@ def mape(y, p):
     return float(np.mean(np.abs(y - p) / y))
 
 
-def main():
-    tx = pd.read_pickle(PROC / "transactions.pkl")
-    idx = pd.read_csv(PROC / "market_index.csv", parse_dates=["month"])
+def splits(tx: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    last = tx.month.max()
+    test_from = last - pd.DateOffset(months=8)
+    cal_from = test_from - pd.DateOffset(months=6)
+    return tx[tx.month < cal_from], tx[(tx.month >= cal_from) & (tx.month < test_from)], tx[tx.month >= test_from]
+
+
+def main(proc: Path = PROC, art: Path = ART, publish: bool = True, version: str | None = None) -> tuple[str, dict]:
+    """Train a valuation model into art/<version>. publish=False leaves the live pointer (ACTIVE) unchanged, so the
+    automatic update can check the new model before it is used."""
+    tx = pd.read_pickle(proc / "transactions.pkl")
+    idx = pd.read_csv(proc / "market_index.csv", parse_dates=["month"])
     cats = {c: sorted(tx[c].dropna().unique().tolist()) for c in CATEGORICAL}
 
-    tr = tx[tx.month <= "2022-12-01"]
-    cal = tx[(tx.month >= "2023-01-01") & (tx.month <= "2023-06-01")]
-    te = tx[tx.month >= "2023-07-01"]
+    tr, cal, te = splits(tx)
 
     def X(d):
         return as_frame(d, cats)
@@ -96,8 +104,8 @@ def main():
     }
 
     latest = idx.iloc[-1]
-    version = f"val-hdb-{datetime.now(UTC):%Y%m%d}"
-    out = ART / version
+    version = version or f"val-hdb-{datetime.now(UTC):%Y%m%d}"
+    out = art / version
     out.mkdir(parents=True, exist_ok=True)
     model.booster_.save_model(str(out / "model.txt"))
     bundle = {
@@ -121,9 +129,11 @@ def main():
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out / "bundle.json").write_text(json.dumps(bundle, indent=2))
-    (ART / "ACTIVE").write_text(version)  # the deployment pointer (MODEL_DEPLOYMENT in the manual)
+    if publish:
+        (art / "ACTIVE").write_text(version)  # the deployment pointer (MODEL_DEPLOYMENT in the manual)
     print(json.dumps(metrics, indent=2))
-    print("published", version)
+    print("published" if publish else "trained", version)
+    return version, metrics
 
 
 if __name__ == "__main__":

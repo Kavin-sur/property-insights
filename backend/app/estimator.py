@@ -221,8 +221,8 @@ class Estimator:
         return {
             "supported_property_types": ["hdb"],
             "unsupported_property_types": {
-                "condo": "Condominium predictions need URA private transaction data, which this prototype does not include.",
-                "landed": "Landed property predictions need URA private transaction data, which this prototype does not include.",
+                "condo": "Condominiums are not available yet. They need private transaction data from URA.",
+                "landed": "Landed homes are not available yet. They need private transaction data from URA.",
             },
             "flat_types": [f for f in FLAT_TYPES if f in self.cats["flat_type"]],
             "storey_ranges": STOREY_RANGES,
@@ -440,7 +440,7 @@ class Estimator:
                 continue
             m = self.outlook.change(scenario, h)
             tq = pd.Period(m["target_quarter"], "Q")
-            # 1) ageing: same flat and location, shorter lease. An older lease never raises the value in this prototype.
+            # 1) ageing: same flat and location, shorter lease. An older lease never raises the value.
             aged_lease = self._value_today(self._row(b, req, extra["flat_model"], left, dist_now))
             aged = min(aged_lease, price)
             # 2) new MRT station open by the target date that brings the nearest station >= 0.3 km closer: observed average gain
@@ -516,7 +516,7 @@ class Estimator:
             "horizons": horizons,
             "locked": []
             if premium
-            else ["10-year prediction", "other economic scenarios", "economic factor breakdown"],
+            else ["5 and 10-year predictions", "other economic scenarios", "economic factor breakdown"],
         }
         if (
             not premium
@@ -532,10 +532,11 @@ class Estimator:
                         }
                         h["breakdown"] = sorted([market] + own, key=lambda x: -abs(x["effect_sgd"]))
         bt = self.outlook.bundle["backtest"]
+        model_month = f"{datetime.strptime(self.bundle['data_period']['end'], '%Y-%m'):%B %Y}"
         cur["limitations"] = [
             "Indicative estimate and projections, not a formal valuation or a guaranteed price.",
-            f"Today’s price uses the valuation model’s March 2024 market level, adjusted to {cur['market_level']['label']} with the official HDB Resale Price Index.",
-            "Future prices assume the economic scenario shown. Scenario values are the project team’s illustrative assumptions.",
+            f"Today’s price comes from sales up to {model_month}, adjusted to {cur['market_level']['label']} prices with the official HDB Resale Price Index.",
+            "Future prices assume the economic scenario shown. Scenario values are our own illustrative assumptions, not official forecasts.",
             f"Tested on past years, the market outlook was off by {bt['5']['mean_abs_error_pct']}% on average over 5 years and {bt['10']['mean_abs_error_pct']}% over 10 years, so read the range, not just the middle figure.",
             f"An announced MRT station that brings the nearest station at least 0.3 km closer adds {MRT_CHECK['observed_pct']}%, the average gain seen when stations opened in 2019–2022, from its announced opening date. A delay moves the gain later.",
             "Distances are straight-line distances.",
@@ -551,11 +552,11 @@ class Estimator:
         cur.pop("_ctx")
         return cur
 
-    def premium_version(self, snap: dict, req) -> dict | None:
+    def premium_version(self, snap: dict, new: dict) -> dict | None:
         """The Premium version of an estimate saved on the Free plan: adds the 5 and 10-year predictions and the economic
-        factor breakdown. Returns None when the models or market level have changed since it was saved, because
-        the saved figures must never change; the user can predict the flat again instead."""
-        new = self.predict(req, [f["scenario"] for f in snap["future"]], True)
+        factor breakdown. `new` is the same request predicted again with Premium (extra details applied). Returns None
+        when anything the user saw would change (a model, the market level or a detail's adjustment changed since),
+        because saved figures must never change; the user can predict the flat again instead."""
         keys = ("estimated_price", "lower_bound", "upper_bound", "market_level")
         if any(new[k] != snap[k] for k in keys) or new["model"]["model_id"] != snap["model"]["model_id"]:
             return None
@@ -570,7 +571,12 @@ class Estimator:
                 same = n and all(n[k] == h[k] for k in ("target", "predicted_price", "lower_bound", "upper_bound"))
                 if not same:
                     return None
-        return snap | {"future": new["future"], "access": new["access"], "limitations": new["limitations"]}
+        return snap | {
+            "future": new["future"],
+            "access": new["access"],
+            "limitations": new["limitations"],
+            "details": new.get("details"),
+        }
 
     def outlook_series(self, scenario: str) -> dict:
         f = self.outlook.forecast(scenario)

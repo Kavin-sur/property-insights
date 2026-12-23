@@ -20,13 +20,14 @@ from app.outlook import ASSUMED, REAL_TIME_YEARS, START, backtest, fit, load_his
 RAW, ART = ROOT / "data" / "raw", ROOT / "artifacts"
 
 
-def main():
-    q = load_history(RAW)
+def main(raw: Path = RAW, art: Path = ART, publish: bool = True, version: str | None = None) -> tuple[str, dict]:
+    """Fit and back-test the market outlook model into art/<version>; publish=False leaves OUTLOOK_ACTIVE unchanged."""
+    q = load_history(raw)
     frame = model_frame(q)
     params = fit(frame)
     bt = backtest(frame)
     last_q = q.index[-1]
-    cm = pd.read_csv(RAW / "economic" / "property_cooling_measures.csv")
+    cm = pd.read_csv(raw / "economic" / "property_cooling_measures.csv")
     cm.index = pd.PeriodIndex(cm.quarter.str.replace("-", ""), freq="Q")
     ev = cm.groupby(level=0).direction.sum()
     recent = [float(ev.get(last_q - k, 0)) for k in range(3)]
@@ -42,8 +43,8 @@ def main():
         "recent_events": recent,
     }
     hist = q[q.index >= pd.Period("2005Q1", "Q")]
-    version = f"mo-hdb-{datetime.now(UTC):%Y%m%d}"
-    out = ART / version
+    version = version or f"mo-hdb-{datetime.now(UTC):%Y%m%d}"
+    out = art / version
     out.mkdir(parents=True, exist_ok=True)
     bundle = {
         "model_id": version,
@@ -73,7 +74,8 @@ def main():
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out / "outlook.json").write_text(json.dumps(bundle, indent=2))
-    (ART / "OUTLOOK_ACTIVE").write_text(version)
+    if publish:
+        (art / "OUTLOOK_ACTIVE").write_text(version)
     print(
         json.dumps(
             {
@@ -84,7 +86,8 @@ def main():
             indent=1,
         )
     )
-    print("published", version)
+    print("published" if publish else "trained", version)
+    return version, bt
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import AddressInput from './AddressInput'
+import ExtraDetails from './ExtraDetails'
+import { detailsPayload, missingYears } from '../detailAnswers'
 import { HdbArt } from './ui'
 import { getBlock, titleCase, flatLabel, storeyLabel } from '../api'
 
@@ -18,13 +20,16 @@ function fitToBlock(block, prev) {
   return { flat_type: flatType, floor_area_sqm: area, storey_range: storey, flat_model: model }
 }
 
-export default function PredictForm({ meta, initial, prefill, busy, error, onSubmit }) {
+export default function PredictForm({ meta, initial, prefill, busy, error, onSubmit, openDetails = false, plan = 'free' }) {
   const [text, setText] = useState(initial?.addressText || '')
   const [block, setBlock] = useState(initial?.block || null)
   const [blockErr, setBlockErr] = useState(null)
   const [loadingBlock, setLoadingBlock] = useState(false)
   const [v, setV] = useState(initial?.values || {})
   const [areaText, setAreaText] = useState(initial?.values?.floor_area_sqm ? String(initial.values.floor_area_sqm) : '')
+  const [answers, setAnswers] = useState(initial?.answers || {})
+  const [xdOpen, setXdOpen] = useState(openDetails || Object.keys(initial?.answers || {}).length > 0)
+  const [cats, setCats] = useState([])
 
   const pickAddress = (hit) => {
     setText(hit.postal_code ? `${titleCase(hit.address)}` : hit.address)
@@ -61,25 +66,28 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
     if (ft && n >= ft.min_area && n <= ft.max_area) setV((s) => ({ ...s, floor_area_sqm: n }))
   }
 
-  const ready = block && v.flat_type && v.storey_range && !areaBad && !busy
+  const noYear = missingYears(cats, answers)
+  const ready = block && v.flat_type && v.storey_range && !areaBad && !busy && !noYear.length
   const submit = (e) => {
     e.preventDefault()
     if (!ready) return
     onSubmit({
-      payload: { property_type: 'hdb', address: block.address, flat_type: v.flat_type, floor_area_sqm: v.floor_area_sqm, storey_range: v.storey_range, flat_model: v.flat_model },
-      form: { addressText: text, block, values: v },
+      payload: { property_type: 'hdb', address: block.address, flat_type: v.flat_type, floor_area_sqm: v.floor_area_sqm, storey_range: v.storey_range, flat_model: v.flat_model, details: detailsPayload(cats, answers) },
+      form: { addressText: text, block, values: v, answers },
     })
   }
 
+  const startAgain = () => { setText(''); setBlock(null); setBlockErr(null); setV({}); setAreaText(''); setAnswers({}); document.getElementById('address')?.focus() }
+
   const fieldErr = (f) => (error && error.field === f ? error.message : null)
-  const generalErr = error && !['address', 'flat_type', 'floor_area_sqm', 'storey_range', 'flat_model'].includes(error.field) ? error.message : null
+  const generalErr = error && !['address', 'flat_type', 'floor_area_sqm', 'storey_range', 'flat_model', 'details'].includes(error.field) ? error.message : null
   const hidden = block ? meta.storey_ranges.filter((r) => !block.storey_ranges.includes(r)) : []
 
   return (
     <div className="wf01">
       <form className="col-form" onSubmit={submit} noValidate>
         <h1 className="serif d1">What will your flat<br />be worth?</h1>
-        <p className="lead">Today’s price and a prediction for 1, 3, 5 and 10 years ahead, based on the flat itself and Singapore’s economy.</p>
+        <p className="lead">Today’s price and a prediction for {plan === 'premium' ? '1, 3, 5 and 10' : '1 and 3'} years ahead, based on the flat itself and Singapore’s economy.</p>
 
         <div className="field" style={{ marginTop: 40 }}>
           <span className="lab" id="pt-lab">Property type</span>
@@ -88,7 +96,7 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
             <button type="button" disabled title={meta.unsupported_property_types.condo}>Condominium</button>
             <button type="button" disabled title={meta.unsupported_property_types.landed}>Landed</button>
           </div>
-          <p className="help">Condominium and landed homes need private transaction data, which this version does not include.</p>
+          <p className="help">Condominium and landed homes need private transaction data, so they are not available yet.</p>
         </div>
 
         <div className="field">
@@ -154,13 +162,17 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
         </div>
 
         {block && <p className="muted" style={{ margin: '-6px 0 22px' }}>Remaining lease: <b style={{ color: '#000', fontWeight: 500 }}>about {Math.floor(block.remaining_lease_years)} years</b> (99-year lease from {block.lease_commence_year}). Taken from HDB records.</p>}
+        <ExtraDetails answers={answers} setAnswers={setAnswers} open={xdOpen} setOpen={setXdOpen} block={block} onCats={setCats} />
+        {fieldErr('details') && <p className="err" role="alert" style={{ marginBottom: 18 }}>{fieldErr('details')}</p>}
+        {noYear.length > 0 && <p className="help bad" style={{ margin: '-8px 0 18px' }}>Choose the year done for: {noYear.join(', ')}.</p>}
         {generalErr && <p className="err" role="alert" style={{ marginBottom: 18 }}>{generalErr}</p>}
 
         <div className="cta-row">
           <button className="pill primary lg" type="submit" disabled={!ready}>
             {busy ? <><span className="loading" /> Predicting</> : 'Predict the price'}
           </button>
-          <span className="muted">{block ? 'Free: today’s price plus 1 and 3 years.' : 'Start with the address. The other fields follow the block.'}</span>
+          {block && <button type="button" className="pill line lg" onClick={startAgain}>Clear the form</button>}
+          <span className="muted">{!block ? 'Start with the address. The other fields follow the block.' : plan === 'premium' ? 'Today’s price plus 1, 3, 5 and 10 years.' : 'Free plan: today’s price plus 1 and 3 years.'}</span>
         </div>
       </form>
 
@@ -178,7 +190,7 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
           <>
             <p className="serif statement">Prices move with the economy. We show how far, and how unsure that is.</p>
             <div className="facts">
-              <div><b>4</b><span>prediction horizons: 1, 3, 5 and 10 years</span></div>
+              <div><b>{plan === 'premium' ? 4 : 2}</b><span>prediction years on your plan: {plan === 'premium' ? '1, 3, 5 and 10' : '1 and 3 (5 and 10 with Premium)'}</span></div>
               <div><b>6</b><span>economic drivers, including GDP, interest rates and cooling measures</span></div>
             </div>
           </>

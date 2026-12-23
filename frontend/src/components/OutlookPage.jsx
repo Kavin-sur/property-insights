@@ -84,7 +84,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
                 </div>
               )}
               <p className="asm"><b style={{ fontWeight: 500 }}>{sel?.name || 'Baseline'}:</b> {sel?.description || base.description}</p>
-              <p className="fine" style={{ color: '#2b2b28' }}>Scenario values are the project team’s illustrative assumptions, not official forecasts.</p>
+              <p className="fine" style={{ color: '#2b2b28' }}>Scenario values are our own illustrative assumptions, not official forecasts.</p>
             </aside>
           </div>
 

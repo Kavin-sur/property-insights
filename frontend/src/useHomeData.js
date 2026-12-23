@@ -1,15 +1,15 @@
-// Example prediction, an example block and the national outlook: shared by the home page and the notes.
+// The fixed examples visitors may see (one flat, one block near a new MRT station, the national outlook), from one
+// public request. Shared by the landing page, the features page and the notes.
 import { useEffect, useState } from 'react'
-import { getBlock, getExample, getOutlook } from './api'
+import { getExample } from './api'
+
+let cache = null
 
 export function useHomeData() {
-  const [ex, setEx] = useState(null)
-  const [block, setBlock] = useState(null)
-  const [outlook, setOutlook] = useState(null)
+  const [ex, setEx] = useState(cache)
   useEffect(() => {
-    getExample().then(setEx).catch(() => {})
-    getBlock('683297').then(setBlock).catch(() => {})
-    getOutlook('baseline').then(setOutlook).catch(() => {})
+    if (cache) return
+    getExample().then((e) => { cache = e; setEx(e) }).catch(() => {})
   }, [])
-  return { ex, block, outlook }
+  return { ex, block: ex?.example_block || null, outlook: ex?.outlook || null }
 }

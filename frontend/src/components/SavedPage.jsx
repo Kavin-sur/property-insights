@@ -13,24 +13,8 @@ export default function SavedPage({ user, onOpen, onCompare, onUpgrade }) {
   const [editing, setEditing] = useState(null) // { id, text }
 
   useEffect(() => {
-    if (!user) return
     listSaved().then(setItems).catch((e) => setErr(e.message))
-  }, [user])
-
-  if (!user) {
-    return (
-      <div className="fo">
-        <div className="fo-head"><h1 className="serif d2">Saved predictions</h1></div>
-        <div className="gate">
-          <p className="serif" style={{ margin: 0 }}>Log in to see your saved predictions, or create a free account to start saving.</p>
-          <div className="acts" style={{ marginTop: 0 }}>
-            <a className="pill dark" href="#/account">Log in</a>
-            <a className="pill line" href="#/account/new">Create account</a>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  }, [])
 
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_COMPARE ? [...p, id] : p))
   const remove = async (id) => {

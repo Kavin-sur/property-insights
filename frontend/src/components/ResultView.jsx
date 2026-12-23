@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Timeline, FactorBars, LockIcon } from './ui'
 import { seriesFor } from '../series'
 import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
@@ -26,7 +27,20 @@ function futureSteps(h) {
   })
 }
 
-export default function ResultView({ result, plan, user, horizon, setHorizon, onEdit, onRepredict, onOutlook, onUpgrade, onSave, onReport }) {
+// The user's extra details, as bars, with the limit shown as its own line when it applied.
+function detailBars(d) {
+  const items = d.items.map((it) => ({
+    name: `${it.category}: ${it.unit_label ? `${it.quantity} ${it.unit_label}` : it.option}${it.year_done ? ` (${it.year_done})` : ''}`,
+    effect_sgd: it.effect_sgd,
+  }))
+  const sum = items.reduce((a, x) => a + x.effect_sgd, 0)
+  if (d.capped) items.push({ name: `Limit: extra details move the estimate by at most ${d.cap_pct}%`, effect_sgd: d.total_sgd - sum })
+  return items
+}
+
+export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onNew, onAddDetails, onRepredict, onOutlook, onUpgrade, onSave, onReport }) {
+  const [working, setWorking] = useState(null) // 'save' or 'report' while its request runs
+  const during = (name, fn) => async () => { setWorking(name); try { await fn() } finally { setWorking(null) } }
   const today = result.estimated_price
   const base = result.future[0]
   const h = base.horizons.find((x) => x.years === horizon) || base.horizons[0]
@@ -41,6 +55,8 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
   const up = result.location.upcoming_mrt?.[0]
   const bt = ob[String(h.years)] || ob['5']
   const mapePct = Math.round(result.model.metrics.mape * 1000) / 10
+  const det = result.details
+  const steps = futureSteps(h)
 
   return (
     <>
@@ -60,6 +76,7 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
             <span>Worth today</span><b>{sgd(today)}</b>
             <span className="now-rng">likely {sgdK(result.lower_bound)} to {sgdK(result.upper_bound)}</span>
           </div>
+          {det && <p className="small" style={{ margin: '-6px 0 14px' }}>Includes your {det.items.length} extra {det.items.length === 1 ? 'detail' : 'details'} ({det.total_sgd >= 0 ? '+' : '−'}{sgd(Math.abs(det.total_sgd))}). The model alone: {sgd(det.model_estimate)}.</p>}
 
           <p className="plab">Predicted price in {yearsLabel(h.years)} ({h.target})</p>
           <p className="serif bigprice" aria-live="polite">{sgd(h.predicted_price)}</p>
@@ -86,15 +103,16 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           </div>
 
           <div className="acts">
-            <button className="pill primary" onClick={onSave} disabled={!!result.saved_at} aria-describedby="save-help">
+            <button className="pill primary" onClick={during('save', onSave)} disabled={!!result.saved_at || working === 'save'} aria-describedby="save-help">
               {result.saved_at ? <><CheckIcon /> Saved</> : 'Save prediction'}
             </button>
             <button className="pill dark" onClick={onOutlook}>Compare economic scenarios</button>
-            <button className="pill line" onClick={onReport}>Download report (PDF){!premium && <> <span className="lock"><LockIcon /> Premium</span></>}</button>
+            <button className="pill line" onClick={during('report', onReport)} disabled={working === 'report'}>{working === 'report' && <span className="loading" />}Download report (PDF){!premium && <> <span className="lock"><LockIcon /> Premium</span></>}</button>
             <button className="pill line" onClick={onEdit}>Change the details</button>
+            <button className="pill line" onClick={onNew}>Predict another flat</button>
           </div>
           <p className="small" id="save-help" style={{ margin: '10px 0 0', color: '#2b2b28' }}>
-            {result.saved_at ? 'Saved to your account. Reopen it any time from Saved.' : user ? 'Saving keeps these exact figures in your account.' : 'Log in or create a free account to save this prediction.'}
+            {result.saved_at ? 'Saved to your account. Reopen it any time from Saved.' : 'Saving keeps these exact figures in your account.'}
           </p>
         </div>
 
@@ -128,14 +146,27 @@ export default function ResultView({ result, plan, user, horizon, setHorizon, on
           <h2 className="sec"><i className="dot" style={{ background: 'var(--sun)', outline: '1.5px solid #000' }} />Why it’s worth {sgdK(today)} today</h2>
           <p className="muted" style={{ marginTop: 0 }}>A typical HDB flat sells for about <b>{sgd(round1k(result.baseline_price))}</b>. These features make this flat worth more or less. Hover over or tap <span className="itip-hint" aria-hidden="true">ⓘ</span> to see what each one means.</p>
           <FactorBars items={todayFactors(result)} round info={factorInfo} />
-          <div className="sumline"><span>This flat today</span><b>{sgd(today)}</b></div>
+          {det ? (
+            <>
+              <div className="sumline"><span>The model’s estimate</span><b>{sgd(det.model_estimate)}</b></div>
+              <p className="lab" style={{ margin: '18px 0 8px' }}>Your extra details</p>
+              <FactorBars items={detailBars(det)} details={false} round />
+              <div className="sumline"><span>This flat today, with your details</span><b>{sgd(today)}</b></div>
+              <p className="small" style={{ margin: '6px 0 0' }}>The model learns from sale records, which do not include renovations or fittings. These adjustments are set by our team and shown separately so you can see their effect. <button className="linkbtn" onClick={onAddDetails}>Change extra details</button></p>
+            </>
+          ) : (
+            <>
+              <div className="sumline"><span>This flat today</span><b>{sgd(today)}</b></div>
+              <p className="small" style={{ margin: '10px 0 0' }}>Renovated, new air-conditioners or a great view? <button className="linkbtn" onClick={onAddDetails}>Add extra details</button> to reflect them.</p>
+            </>
+          )}
           <p className="small" style={{ margin: '6px 0 0' }}>Most likely between {sgd(result.lower_bound)} and {sgd(result.upper_bound)}, at {result.market_level.label} prices.</p>
         </section>
 
         <section>
           <h2 className="sec"><i className="dot" style={{ background: 'var(--iris)' }} />How it gets to {sgdK(h.predicted_price)} in {yearsLabel(h.years)}</h2>
-          <p className="muted" style={{ marginTop: 0 }}>Starting from today’s <b>{sgd(today)}</b>, two things change the price{h.new_mrt ? ', plus a new MRT station' : ''}:</p>
-          <FactorBars items={futureSteps(h)} details={false} round info={factorInfo} />
+          <p className="muted" style={{ marginTop: 0 }}>Starting from today’s <b>{sgd(today)}</b>, {['', 'one thing changes', 'two things change', 'three things change', 'four things change'][steps.length] || `${steps.length} things change`} the price:</p>
+          <FactorBars items={steps} details={false} round info={factorInfo} />
           <div className="sumline"><span>Predicted in {yearsLabel(h.years)}</span><b>{sgd(h.predicted_price)}</b></div>
           {h.new_mrt && <p className="small" style={{ margin: '6px 0 0' }}>Includes the gain from {h.new_mrt.name} station opening {h.new_mrt.opens}.</p>}
           {(!premium || needsNew) && (

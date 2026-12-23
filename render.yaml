@@ -17,3 +17,18 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Signs emailed codes and sign-up tickets. Render generates a random value.
+      - key: SECRET_KEY
+        generateValue: true
+      # Email: Render's free plan blocks SMTP ports, so codes are sent through the Brevo HTTPS API.
+      # Without a key the site runs in demonstration mode and shows codes in an on-screen demo inbox.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Monthly automatic data update (03:00 Singapore time on the 1st). Set to "off" to stop it.
+      - key: AUTO_UPDATE
+        value: "on"
+      # Optional data.gov.sg API key for higher download limits.
+      - key: DATA_GOV_API_KEY
+        sync: false

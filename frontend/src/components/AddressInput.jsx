@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchAddresses, titleCase } from '../api'
 
-// Address or postal code field. Suggestions come from the backend's block list (stands in for OneMap search).
+// Address or postal code field. Suggestions come from the backend's block list.
 export default function AddressInput({ value, onChange, onSelect, error }) {
   const [hits, setHits] = useState([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [none, setNone] = useState(false) // the search ran and found nothing
   const boxRef = useRef(null)
 
   useEffect(() => {
-    if (!value || value.trim().length < 2) { setHits([]); return }
+    if (!value || value.trim().length < 2) { setHits([]); setNone(false); return }
     const ctrl = new AbortController()
     const t = setTimeout(() => {
-      searchAddresses(value, ctrl.signal).then((h) => { setHits(h); setActive(0) }).catch(() => {})
+      searchAddresses(value, ctrl.signal).then((h) => { setHits(h); setActive(0); setNone(h.length === 0) }).catch(() => {})
     }, 160)
     return () => { clearTimeout(t); ctrl.abort() }
   }, [value])
@@ -57,6 +58,7 @@ export default function AddressInput({ value, onChange, onSelect, error }) {
           ))}
         </ul>
       )}
+      {open && none && !error && <p className="help" role="status">No HDB block matches this. Try the 6-digit postal code, or the street name on its own.</p>}
     </div>
   )
 }

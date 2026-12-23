@@ -71,6 +71,7 @@ FACTOR_HELP = {
     "market": "Where HDB prices as a whole are heading.",
     "ageing": "One year less of lease each year lowers the value.",
     "new_mrt": "A new station nearby adds about 2.1% once it opens.",
+    "details": "Renovations and fittings lose value as they age.",
     "gdp": "Faster economic growth raises incomes and prices.",
     "cpi": "General price rises lift property prices too.",
     "pop": "More people means more demand for homes.",
@@ -257,10 +258,24 @@ def _steps(title: str, start: tuple[str, float], items: list[dict], end: tuple[s
 
 
 def _today_factors(snap: dict) -> list[dict]:
-    """The five biggest factors, plus everything else in one line, so the list adds up to the estimate."""
+    """The five biggest factors, plus everything else in one line, then the user's extra details, so the list adds up
+    to the estimate shown."""
     top = snap["factors"][:5]
     rest = sum(f["effect_sgd"] for f in snap["factors"][5:])
-    return top + ([{"name": "All other features", "effect_sgd": rest}] if abs(rest) >= 500 else [])
+    out = top + ([{"name": "All other features", "effect_sgd": rest}] if abs(rest) >= 500 else [])
+    d = snap.get("details")
+    if d:
+        for it in d["items"]:
+            what = f"{it['quantity']} {it['unit_label']}" if it.get("unit_label") else it["option"]
+            out.append({"name": f"Your detail: {it['category']} ({what})", "effect_sgd": it["effect_sgd"]})
+        if d.get("capped"):
+            out.append(
+                {
+                    "name": f"Limit on extra details (at most {d['cap_pct']:g}%)",
+                    "effect_sgd": d["total_sgd"] - sum(it["effect_sgd"] for it in d["items"]),
+                }
+            )
+    return out
 
 
 def _future_steps(h: dict) -> list[dict]:
