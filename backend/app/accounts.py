@@ -54,6 +54,7 @@ MAX_FAILURES, FAILURE_WINDOW = 5, 15 * 60  # per email address
 MAX_CLIENT_FAILURES = 30  # per client address: higher, since many people can share one (a campus network)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+SUPPORT_CODE_MINUTES = 60  # a reset started by an admin: the user may not be at their inbox
 CODE_MINUTES = 15  # how long an emailed code works
 CODE_ATTEMPTS = 5  # wrong tries before a new code is needed
 TICKET_MINUTES = 30  # time to finish the sign-up form after the email is verified
@@ -388,7 +389,7 @@ class AccountStore:
         self._sends[f"e:{email}"].append(t)
         self._sends[f"c:{client}"].append(t)
 
-    def _issue_code(self, email: str, purpose: str) -> str:
+    def _issue_code(self, email: str, purpose: str, minutes: int = CODE_MINUTES) -> str:
         code, t = new_code(), now()
         with self._lock, self._conn:
             # a new code replaces any earlier one for the same address and purpose
@@ -403,7 +404,7 @@ class AccountStore:
                     email,
                     purpose,
                     code_hash(email, purpose, code),
-                    (t + timedelta(minutes=CODE_MINUTES)).isoformat(),
+                    (t + timedelta(minutes=minutes)).isoformat(),
                     t.isoformat(),
                 ),
             )
@@ -661,6 +662,9 @@ class AccountStore:
             <= 1
         ):
             raise AccountProblem("last_admin", "The last admin account cannot be deleted.", None, 409)
+        self._erase(user_id)
+
+    def _erase(self, user_id: str) -> None:
         with self._lock, self._conn:
             for sql in (
                 "DELETE FROM saved_prediction WHERE user_id = ?",
@@ -669,6 +673,7 @@ class AccountStore:
                 "DELETE FROM prediction WHERE user_id = ?",
                 "DELETE FROM user_profile WHERE user_id = ?",
                 "DELETE FROM user_session WHERE user_id = ?",
+                "DELETE FROM email_code WHERE email = (SELECT email FROM app_user WHERE user_id = ?)",
             ):
                 self._conn.execute(sql, (user_id,))
             self._conn.execute(
@@ -755,9 +760,7 @@ class AccountStore:
         return [self._public(dict(r)) for r in cur.fetchall()]
 
     def admin_update(self, admin: dict, user_id: str, changes: dict) -> dict:
-        target = self.get(user_id)
-        if target is None:
-            raise AccountProblem("not_found", "Account not found.", None, 404)
+        target = self._target(user_id)
         if user_id == admin["user_id"] and (changes.get("role") == "user" or changes.get("status") == "disabled"):
             raise AccountProblem(
                 "self_change", "You cannot remove your own admin access or disable yourself.", None, 409
@@ -781,6 +784,129 @@ class AccountStore:
                     )
         self.audit(admin, "update_user", target["email"], ", ".join(f"{k}={v}" for k, v in changes.items()))
         return self.get(user_id)
+
+    def _target(self, user_id: str) -> dict:
+        target = self.get(user_id)
+        if target is None or target["status"] == "deleted":
+            raise AccountProblem("not_found", "Account not found.", None, 404)
+        return target
+
+    def admin_view(self, user_id: str) -> dict:
+        """One account with everything an admin needs to support it. Never includes the password or its hash."""
+        user, t = self._target(user_id), now().isoformat()
+        sub = self._active_subscription(user_id)
+        paid = sub and self._one(
+            "SELECT 1 AS x FROM sim_payment WHERE subscription_id = ? AND outcome = 'succeeded'",
+            sub["subscription_id"],
+        )
+        sessions = self._conn.execute(
+            "SELECT COUNT(*) FROM user_session WHERE user_id = ? AND expires_at > ?", (user_id, t)
+        ).fetchone()[0]
+        row = self._one("SELECT email_verified_at FROM app_user WHERE user_id = ?", user_id)
+        return {
+            "user": user | {"email_verified_at": row["email_verified_at"]},
+            "subscription": sub
+            and {
+                "started_at": sub["created_at"],
+                "period_end": sub["current_period_end"],
+                "renews": not sub["cancel_requested_at"],
+                "source": "paid" if paid else "granted",
+            },
+            "sessions": sessions,
+            "payments": self.payments(user_id),
+            "history": self._history(user["email"]),
+        }
+
+    def _history(self, email: str, limit: int = 20) -> list[dict]:
+        """Admin actions on one account, including those made under addresses it had before."""
+        emails, current = [email], email
+        while row := self._one(
+            "SELECT target FROM admin_audit WHERE action = 'change_email' AND detail = ?"
+            " ORDER BY created_at DESC LIMIT 1",
+            f"new address {current}",
+        ):
+            if row["target"] in emails:
+                break
+            current = row["target"]
+            emails.append(current)
+        rows = self._conn.execute(
+            "SELECT admin_id, action, detail, created_at FROM admin_audit"  # noqa: S608
+            f" WHERE target IN ({','.join('?' * len(emails))}) ORDER BY created_at DESC LIMIT ?",
+            (*emails, limit),
+        ).fetchall()
+        return [dict(zip(["admin", "action", "detail", "created_at"], r, strict=True)) for r in rows]
+
+    def admin_edit(self, admin: dict, user_id: str, name: str, email: str, profile: dict | None) -> dict:
+        """Correct a user's name, email address or profile answers. The log names the fields, not the answers."""
+        target = self._target(user_id)
+        name, email = " ".join(name.split()), self._clean_email(email)
+        if not 1 <= len(name) <= 100:
+            raise AccountProblem("invalid_name", "Enter a name (up to 100 characters).", "name", 422)
+        moved = email != target["email"]
+        if moved and user_id == admin["user_id"]:
+            raise AccountProblem("self_change", "You cannot change your own email address here.", "email", 409)
+        old = target["profile"]
+        if profile and not (old and old["marketing_opt_in"]):
+            profile = profile | {"marketing_opt_in": False}  # only the user can agree to market emails
+        fields = [k.replace("_", " ") for k in profile or {} if not old or profile[k] != old[k]]
+        if name != target["name"]:
+            fields.insert(0, "name")
+        try:
+            with self._lock, self._conn:
+                self._conn.execute("UPDATE app_user SET display_name = ? WHERE user_id = ?", (name, user_id))
+                if profile and fields:
+                    self._write_profile(user_id, profile)
+                if moved:  # confirmed by the admin with the user; both addresses are told, and every session ends
+                    self._conn.execute(
+                        "UPDATE app_user SET email = ?, email_verified_at = ? WHERE user_id = ?",
+                        (email, now().isoformat(), user_id),
+                    )
+                    self._conn.execute("DELETE FROM user_session WHERE user_id = ?", (user_id,))
+                    self._conn.execute(
+                        "DELETE FROM email_code WHERE email IN (?, ?) AND used_at IS NULL", (email, target["email"])
+                    )
+        except sqlite3.IntegrityError:
+            raise AccountProblem("email_taken", "Another account already uses this email.", "email", 409) from None
+        if fields:
+            self.audit(admin, "edit_details", target["email"], ", ".join(fields))
+        if moved:
+            self.audit(admin, "change_email", target["email"], f"new address {email}")
+            for to in (target["email"], email):
+                with contextlib.suppress(mailer.MailError):
+                    mailer.email_changed(to, target["email"], email)
+        return self.admin_view(user_id)
+
+    def admin_send_reset(self, admin: dict, user_id: str) -> None:
+        """Email the user a reset code. Admins never see the code or set a password."""
+        target = self._target(user_id)
+        if target["status"] != "active":
+            raise AccountProblem("not_active", "Set the account to Active first.", None, 409)
+        self._send_allowed(target["email"], f"admin:{admin['user_id']}")
+        code = self._issue_code(target["email"], "reset", SUPPORT_CODE_MINUTES)
+        try:
+            mailer.support_reset(target["email"], code, SUPPORT_CODE_MINUTES)
+        except mailer.MailError as e:
+            raise AccountProblem("mail_failed", "The email could not be sent. Try again in a minute.", None, 502) from e
+        self.audit(admin, "send_reset", target["email"], None)
+
+    def admin_sign_out(self, admin: dict, user_id: str) -> None:
+        target = self._target(user_id)
+        if user_id == admin["user_id"]:
+            raise AccountProblem("self_change", "Use Log out to end your own session.", None, 409)
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM user_session WHERE user_id = ?", (user_id,))
+        self.audit(admin, "sign_out", target["email"], None)
+
+    def admin_delete(self, admin: dict, user_id: str, confirm_email: str) -> None:
+        target = self._target(user_id)
+        if user_id == admin["user_id"]:
+            raise AccountProblem("self_change", "Delete your own account from your account page.", None, 409)
+        if confirm_email.strip().lower() != target["email"]:
+            raise AccountProblem("confirm_mismatch", "The email does not match this account.", "confirm_email", 422)
+        self._erase(user_id)
+        self.audit(admin, "delete_user", target["email"], None)
+        with contextlib.suppress(mailer.MailError):
+            mailer.account_deleted(target["email"])
 
     def audit(self, admin: dict, action: str, target: str | None, detail: str | None) -> None:
         with self._lock, self._conn:

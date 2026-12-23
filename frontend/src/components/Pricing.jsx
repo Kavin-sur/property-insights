@@ -1,8 +1,15 @@
 import { featureGroups } from '../features'
 
-const Tick = ({ on, label }) => (on
-  ? <span className="pr-yes" aria-label={`Included${label ? `: ${label}` : ''}`}>{label || <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" /></svg>}</span>
-  : <span className="pr-no" aria-label="Not included">–</span>)
+// Included: a solid green tick. Not included: a grey cross. A feature that differs by plan says how instead.
+const Mark = ({ on, label }) => (label
+  ? <span className="pr-val">{label}</span>
+  : (
+    <span className={`pr-mark ${on ? 'yes' : 'no'}`} role="img" aria-label={on ? 'Included' : 'Not included'}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={on ? 2.6 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={on ? 'M3.2 8.6l3.1 3.1 6.5-7' : 'M4.5 4.5l7 7M11.5 4.5l-7 7'} />
+      </svg>
+    </span>
+  ))
 
 // Registered (Free) against Premium, row by row from the shared feature list.
 export default function Pricing({ meta, user, compact = false }) {
@@ -26,18 +33,18 @@ export default function Pricing({ meta, user, compact = false }) {
         </section>
       </div>
       {!compact && (
-        <div className="tbl-scroll">
-          <table className="tbl pr-table">
+        <div className="pr-wrap">
+          <table className="pr-table">
             <caption className="sr">Features in each plan</caption>
-            <thead><tr><th scope="col">Feature</th><th scope="col" className="c">Registered</th><th scope="col" className="c">Premium</th></tr></thead>
+            <thead><tr><th scope="col">Compare plans</th><th scope="col" className="c">Registered<span>Free</span></th><th scope="col" className="c p">Premium<span>{price} a month</span></th></tr></thead>
             {featureGroups().map((g) => (
               <tbody key={g.id}>
-                <tr className="pr-group"><th colSpan="3" scope="colgroup">{g.title}</th></tr>
+                <tr className="pr-group"><th colSpan="2" scope="colgroup">{g.title}</th><td className="p" /></tr>
                 {g.items.map((f) => (
                   <tr key={f.name}>
                     <th scope="row">{f.name}</th>
-                    <td className="c"><Tick on={f.plan !== 'premium'} label={f.plan === 'partial' ? f.free : null} /></td>
-                    <td className="c"><Tick on label={f.plan === 'partial' ? f.premium : null} /></td>
+                    <td className="c"><Mark on={f.plan !== 'premium'} label={f.plan === 'partial' ? f.free : null} /></td>
+                    <td className="c p"><Mark on label={f.plan === 'partial' ? f.premium : null} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -45,7 +52,7 @@ export default function Pricing({ meta, user, compact = false }) {
           </table>
         </div>
       )}
-      <p className="fine">Without an account you can read these pages, the notes on the method and one example flat. Entering an address needs a free account, so every lookup belongs to a verified user. Payments are in test mode: no card is needed and nothing is charged.</p>
+      <p className="fine">Payments are in test mode. No card is needed and nothing is charged.</p>
     </div>
   )
 }

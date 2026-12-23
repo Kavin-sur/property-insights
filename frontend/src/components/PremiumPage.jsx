@@ -77,7 +77,7 @@ function Manage({ user, onChanged }) {
       ) : (
         <p>Premium is active. It renews on <b>{dateLabel(user.plan_renews_at)}</b>.</p>
       )}
-      <p className="muted">Predictions you saved on the Free plan gain the {listOf(site.premium_horizons)}-year prices and the economic factors the next time you open them. Their saved figures stay the same.</p>
+      <p className="muted">Your earlier saved predictions now include the {listOf(site.premium_horizons)}-year prices too.</p>
       {err && <p className="err" role="alert">{err}</p>}
       {user.plan_ends_at ? (
         <>

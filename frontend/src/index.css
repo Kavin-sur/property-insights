@@ -576,13 +576,19 @@ td.nowrap, .nowrap { white-space: nowrap; }
 .pr-price { font-size: 44px !important; letter-spacing: -.03em; line-height: 1.1; margin: 6px 0 10px !important; }
 .pr-price span { font-size: 16px; letter-spacing: 0; color: var(--ink2); }
 .field-coral .pr-price span { color: #000; }
-.pr-table { width: 100%; }
-.pr-table th[scope="row"] { font-weight: 400; text-align: left; }
-.pr-table .c { text-align: center; width: 150px; }
-.pr-table .pr-group th { text-align: left; font-weight: 600; padding-top: 22px; border-bottom: 1.5px solid #000; }
-.pr-yes { color: var(--ok); font-weight: 500; font-size: 14px; }
-.pr-no { color: #b8b8b2; }
-@media (max-width: 700px) { .pr-cards { grid-template-columns: 1fr; } .pr-table .c { width: 90px; } }
+.pr-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 16px; }
+.pr-table th, .pr-table td { padding: 15px 16px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+.pr-table .c { text-align: center; width: 200px; }
+.pr-table .p { background: #fff1ee; }
+.pr-table thead th { background: #fff; font-size: 20px; font-weight: 500; border-bottom: 2px solid #000; vertical-align: bottom; }
+.pr-table thead th span { display: block; font-size: 14px; font-weight: 400; color: var(--ink2); }
+.pr-table thead th.p { background: var(--coral); } .pr-table thead th.p span { color: #000; }
+.pr-table .pr-group th { font-weight: 600; font-size: 17px; padding-top: 30px; }
+.pr-mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; vertical-align: middle; }
+.pr-mark.yes { background: var(--ok); color: #fff; }
+.pr-mark.no { background: #ececea; color: #6b6b66; }
+.pr-val { font-weight: 600; font-size: 15px; }
+@media (max-width: 700px) { .pr-cards { grid-template-columns: 1fr; } .pr-table .c { width: 92px; } .pr-table th, .pr-table td { padding: 13px 8px; } .pr-table thead th { font-size: 15px; } .pr-table thead th span { font-size: 12px; } .pr-val { font-size: 13.5px; } }
 
 /* ---------------------------------------------------------------- features page */
 .feat-head { padding-top: 72px; max-width: 1312px; }
@@ -740,3 +746,11 @@ main p a:not(.pill):not(.h-link):not(.lock), main .muted a:not(.pill), main .che
   .saved .sv-num + .sv-num { grid-column: 3; }
   .notice { width: calc(100% - 32px); border-radius: 18px; justify-content: space-between; }
 }
+
+/* ---------------------------------------------------------------- admin: one user */
+.au-top { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 8px; }
+.au-top .facts-list { margin: 0; max-width: none; }
+.au-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
+.acts.stack { margin: 18px 0 0; gap: 10px; }
+.tbl.users .open { font-weight: 600; }
+@media (max-width: 900px) { .au-top { grid-template-columns: 1fr; gap: 28px; } }

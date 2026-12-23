@@ -3,14 +3,11 @@ import { site,
   adminOverview, adminUsers, adminUpdateUser, adminCategories, adminAddCategory, adminEditCategory, adminCategoryStatus,
   adminUpdates, dateLabel, townLabel, CHOICE_LABELS,
 } from '../api'
+import AdminUser from './AdminUser'
+import { ACTIONS, when } from '../admin'
 
 const TABS = [['overview', 'Overview'], ['users', 'Users'], ['categories', 'Property categories'], ['updates', 'Automatic updates']]
-const when = (iso) => (iso ? new Date(iso).toLocaleString('en-SG', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const Loading = () => <p><span className="loading" /> Loading</p>
-const ACTIONS = {
-  update_user: 'Changed user',
-  add_category: 'Added category', edit_category: 'Edited category', retire_category: 'Retired category', restore_category: 'Restored category',
-}
 
 // Counts of one profile answer across all users, as a simple bar list.
 function Spread({ title, counts, labels }) {
@@ -45,7 +42,7 @@ function Overview() {
       <div className="tiles">{tiles.map(([k, n]) => <div key={k}><b>{n.toLocaleString()}</b><span>{k}</span></div>)}</div>
 
       <h2 className="sec" style={{ marginTop: 30 }}><i className="dot" style={{ background: 'var(--lilac)' }} />Who uses the site</h2>
-      <p className="muted" style={{ marginTop: 0 }}>Totals of profile answers. Individual answers are not shown here.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Totals across all accounts.</p>
       <div className="spreads">
         <Spread title="Goal" counts={a.intent} labels={CHOICE_LABELS.intent} />
         <Spread title="Age range" counts={a.age_range} />
@@ -133,7 +130,7 @@ function Users({ me, onChanged }) {
               const self = u.user_id === me.user_id
               return (
                 <tr key={u.user_id} className={u.status === 'disabled' ? 'off' : undefined}>
-                  <td><b>{u.name}</b>{self && ' (you)'}<span className="fine" style={{ display: 'block' }}>{u.email}{u.email_verified && ', verified'}</span></td>
+                  <td><a className="open" href={`#/admin/users/${u.user_id}`}>{u.name}</a>{self && ' (you)'}<span className="fine" style={{ display: 'block' }}>{u.email}</span></td>
                   <td><select className="mini" value={u.role} disabled={self} aria-label={`Role for ${u.email}`} onChange={(e) => setAsk(e.target.value === 'admin' ? { u, changes: { role: 'admin' }, text: `Make ${u.email} an admin? They will see every account and can change plans, roles and categories.`, yes: 'Make admin' } : { u, changes: { role: 'user' }, text: `Remove admin access from ${u.email}?`, yes: 'Remove admin access', danger: true })}><option value="user">User</option><option value="admin">Admin</option></select></td>
                   <td>
                     <select className="mini" value={u.plan} aria-label={`Plan for ${u.email}`} onChange={(e) => change(u, { plan: e.target.value })}><option value="free">Free</option><option value="premium">Premium</option></select>
@@ -150,7 +147,7 @@ function Users({ me, onChanged }) {
           </tbody>
         </table>
       </div>
-      <p className="fine">Disabling a user signs them out everywhere. You cannot change your own role or status, so there is always an admin. Changing a plan here is for support cases, such as a refund; it is recorded in the admin log.</p>
+      <p className="fine">Select a name to open the account.</p>
     </>
   )
 }
@@ -327,18 +324,18 @@ function Updates() {
   )
 }
 
-export default function AdminPage({ user, tab: wanted, onChanged }) {
-  const tab = TABS.some(([id]) => id === wanted) ? wanted : 'overview'
+export default function AdminPage({ meta, user, tab: wanted, id, onChanged, onLeave }) {
+  const tab = TABS.some(([t]) => t === wanted) ? wanted : 'overview'
   return (
     <div className="fo">
       <div className="fo-head">
         <div><p className="crumb">Signed in as {user.email}</p><h1 className="serif d2">Admin</h1></div>
         <nav className="seg" aria-label="Admin sections">
-          {TABS.map(([id, label]) => <a key={id} className="segl" href={`#/admin/${id}`} aria-current={tab === id ? 'page' : undefined}>{label}</a>)}
+          {TABS.map(([t, label]) => <a key={t} className="segl" href={`#/admin/${t}`} aria-current={tab === t ? 'page' : undefined}>{label}</a>)}
         </nav>
       </div>
       {tab === 'overview' && <Overview />}
-      {tab === 'users' && <Users me={user} onChanged={onChanged} />}
+      {tab === 'users' && (id ? <AdminUser key={id} id={id} me={user} meta={meta} onChanged={onChanged} onDeleted={() => onLeave('admin/users', { replace: true })} /> : <Users me={user} onChanged={onChanged} />)}
       {tab === 'categories' && <Categories />}
       {tab === 'updates' && <Updates />}
     </div>

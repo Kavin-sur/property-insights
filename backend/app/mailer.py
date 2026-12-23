@@ -160,3 +160,31 @@ def welcome(to: str, name: str) -> None:
         f"Hi {name},\n\nYour account is ready. Your dashboard shows the towns you follow and what to look at next.\n\n"
         f"{APP_NAME}",
     )
+
+
+def support_reset(to: str, code: str, minutes: int) -> None:
+    send(
+        to,
+        f"{code} is your {APP_NAME} password reset code",
+        f"Our support team has started a password reset for your account. Your code is {code}.\n\nOn the log-in page, "
+        f"choose 'Forgot your password?' and then 'I already have a code'. The code expires in {minutes} minutes.\n\n"
+        f"If you did not ask for this, ignore this email; your password stays the same.\n\n{APP_NAME}",
+    )
+
+
+def email_changed(to: str, old: str, new: str) -> None:
+    send(
+        to,
+        f"Your {APP_NAME} email address was changed",
+        f"Our support team changed the email address of your account from {old} to {new}. Log in with the new address "
+        f"from now on. Your password is the same.\n\nIf you did not ask for this, contact us straight away.\n\n{APP_NAME}",
+    )
+
+
+def account_deleted(to: str) -> None:
+    send(
+        to,
+        f"Your {APP_NAME} account was deleted",
+        "Your account has been closed, and your profile, predictions and saved list have been removed.\n\n"
+        f"If you did not ask for this, contact us.\n\n{APP_NAME}",
+    )

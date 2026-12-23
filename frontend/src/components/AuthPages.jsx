@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { site, login, signupStart, signupVerify, signupComplete, forgotPassword, resetPassword, demoInbox } from '../api'
+import { login, signupStart, signupVerify, signupComplete, forgotPassword, resetPassword, demoInbox } from '../api'
 import ProfileFields from './ProfileFields'
 import { EMPTY_PROFILE, profileComplete } from '../profile'
 import { HdbArt } from './ui'
@@ -42,7 +42,7 @@ function DemoInbox({ email, version }) {
   return (
     <aside className="demo-inbox" aria-label="Demonstration inbox">
       <p className="demo-tag">Test mode</p>
-      <p className="small" style={{ marginTop: 0 }}>Email sending is not switched on for this site yet, so messages to <b>{email}</b> appear here, in the browser that signed up with that address.</p>
+      <p className="small" style={{ marginTop: 0 }}>Emails to <b>{email}</b> appear here while the site is in test mode.</p>
       {!msgs ? <p className="small"><span className="loading" /> Checking</p> : msgs.length === 0 ? <p className="small muted">Nothing yet.</p> : msgs.slice(0, 2).map((m, i) => (
         <article key={i} className="demo-msg"><b>{m.subject}</b><pre>{m.text}</pre></article>
       ))}
@@ -60,7 +60,7 @@ function Side({ children }) {
             <li><b>A dashboard of your own</b> The towns you follow, flats in your budget and what to check next.</li>
             <li><b>Extra details</b> Add renovations and fittings to sharpen your estimate.</li>
             <li><b>Saved predictions</b> Keep the exact figures and come back to them.</li>
-            <li><b>Your data</b> Verified email, hashed passwords, and you can delete your account any time.</li>
+            <li><b>Your data</b> Change it or delete it whenever you like.</li>
           </ul>
         </>
       )}
@@ -135,7 +135,7 @@ export function SignupPage({ meta, onAuthed }) {
   const send = (again = false) => act(async () => {
     const r = await signupStart(email)
     setEmail(r.email); setWait(r.resend_after); setSent((n) => n + 1); setCode('')
-    if (again) setInfo('A new code is on its way. Earlier codes no longer work.')
+    if (again) setInfo('We sent a new code.')
     setStep(1)
   })
   const verify = () => act(async () => {
@@ -165,7 +165,7 @@ export function SignupPage({ meta, onAuthed }) {
         {step === 0 && (
           <form onSubmit={(e) => { e.preventDefault(); send() }} noValidate>
             <h1 className="serif d1" tabIndex={-1} ref={top}>Create your free account</h1>
-            <p className="lead">First we confirm your email address. We send a 6-digit code, and the account is only made once you enter it.</p>
+            <p className="lead">Enter your email to get started.</p>
             <div className="field" style={{ marginTop: 34 }}>
               <label htmlFor="s-email">Email</label>
               <input id="s-email" className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required maxLength={254}
@@ -182,7 +182,7 @@ export function SignupPage({ meta, onAuthed }) {
         {step === 1 && (
           <form onSubmit={(e) => { e.preventDefault(); verify() }} noValidate>
             <h1 className="serif d1" tabIndex={-1} ref={top}>Check your email</h1>
-            <p className="lead">If <b>{email}</b> can be used for a new account, a 6-digit code is on its way. It works for {site.codes.minutes} minutes. If this address already has an account, we have emailed it instead.</p>
+            <p className="lead">We sent an email to <b>{email}</b>. Enter the 6-digit code to continue.</p>
             <div className="field" style={{ marginTop: 30 }}>
               <label htmlFor="s-code">6-digit code</label>
               <input id="s-code" className="inp code-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
@@ -195,14 +195,14 @@ export function SignupPage({ meta, onAuthed }) {
               <button type="button" className="pill line" disabled={busy || wait > 0} onClick={() => send(true)}>{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
               <button type="button" className="pill line" onClick={() => { setStep(0); setErr(null); setInfo(null) }}>Use a different email</button>
             </div>
-            <p className="fine" style={{ marginTop: 16 }}>Can’t find it? Check your spam folder. After {site.codes.attempts} wrong tries the code stops working and you can ask for a new one.</p>
+            <p className="fine" style={{ marginTop: 16 }}>Didn’t get it? Check your spam folder.</p>
           </form>
         )}
 
         {step === 2 && (
           <form onSubmit={(e) => { e.preventDefault(); if (ready3) finish() }} noValidate>
             <h1 className="serif d1" tabIndex={-1} ref={top}>Tell us about you</h1>
-            <p className="lead"><span className="okdot" /> {email} is confirmed. Your answers set up your dashboard.</p>
+            <p className="lead">A few details to set up your dashboard.</p>
             <div className="pf-two" style={{ marginTop: 30 }}>
               <div className="field">
                 <label htmlFor="s-name">Your name</label>
@@ -218,7 +218,7 @@ export function SignupPage({ meta, onAuthed }) {
             <ProfileFields meta={meta} value={profile} onChange={setProfile} err={err} />
             <label className="check" style={{ marginTop: 10 }}>
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
-              <span>I agree to the <a href="#/terms" target="_blank" rel="noreferrer">terms of use and privacy notice</a>. Estimates are indicative, not formal valuations.</span>
+              <span>I agree to the <a href="#/terms" target="_blank" rel="noreferrer">terms of use and privacy notice</a></span>
             </label>
             {err && !['name', 'password'].includes(err.field) && <p className="err" role="alert" style={{ marginTop: 14 }}>{err.message}</p>}
             <div className="acts" style={{ marginTop: 24 }}>
@@ -269,7 +269,7 @@ export function ForgotPage({ meta, onDone }) {
         {step === 0 ? (
           <form onSubmit={(e) => { e.preventDefault(); send() }} noValidate>
             <h1 className="serif d1">Reset your password</h1>
-            <p className="lead">Enter the email you signed up with. If it has an account, we will email a 6-digit code to reset the password.</p>
+            <p className="lead">Enter your email and we’ll send you a reset code.</p>
             <div className="field" style={{ marginTop: 34 }}>
               <label htmlFor="f-email">Email</label>
               <input id="f-email" className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={254} />
@@ -279,11 +279,12 @@ export function ForgotPage({ meta, onDone }) {
               <button className="pill primary lg" disabled={busy || !email.includes('@')}>{busy && <span className="loading" />}Email me a code</button>
               <a className="pill line" href="#/login">Back to log in</a>
             </div>
+            <p className="fine" style={{ marginTop: 16 }}><button type="button" className="linkbtn" disabled={!email.includes('@')} onClick={() => { setErr(null); setStep(1) }}>I already have a code</button></p>
           </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); reset() }} noValidate>
             <h1 className="serif d1">Choose a new password</h1>
-            <p className="lead">If <b>{email}</b> has an account, a code is on its way. It works for {site.codes.minutes} minutes. Resetting logs you out on every device.</p>
+            <p className="lead">If <b>{email}</b> has an account, you’ll get a 6-digit code by email.</p>
             <div className="field" style={{ marginTop: 30 }}>
               <label htmlFor="f-code">6-digit code</label>
               <input id="f-code" className="inp code-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
@@ -321,7 +322,7 @@ export function TermsPage() {
         <li><b>Profile answers</b>: age range, marital status, household size, goal, budget, towns and flat types choose what your dashboard shows. Gender is only counted in anonymous totals.</li>
         <li><b>Flats you check</b>: the details you enter, including extra details, and the results, so you can reopen and compare them.</li>
       </ul>
-      <p>We do not sell your data or share it with agents. Administrators see account details to support you and only totals of profile answers.</p>
+      <p>We do not sell your data or share it with agents. Our administrators can view and correct your account details, profile answers and predictions when they support you. They can never see your password.</p>
       <h2 className="h-h2">Your choices</h2>
       <p>You can change your profile at any time on your account page, turn market emails off, and delete your account. Deleting it removes your profile, your predictions and your saved list.</p>
     </div>

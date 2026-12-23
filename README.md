@@ -14,7 +14,7 @@ population, new housing supply and property cooling measures. The data and model
 | Unregistered user (visitor) | Read the landing page, features and pricing, how it works and the method notes; see one fixed example flat; create an account (email verified first); log in; reset a forgotten password. Cannot enter an address or make a prediction |
 | Registered user (Free) | Everything a visitor can, plus: dashboard from their profile; enter an address; extra property details; today's estimate with its range and factors; 1 and 3-year predictions (baseline); future outlook (baseline); save, label, reopen and remove predictions; edit profile, change password, delete account; upgrade |
 | Premium user | Everything a Registered user can, plus: 5 and 10-year predictions; every economic scenario; the market part split by driver; comparisons of towns and of saved predictions; PDF report; cancel or resume the plan |
-| Administrator | Manage user accounts (plan, role, status); add, edit and retire property detail categories; view site analytics and the admin log; view the automatic update record (read-only). Admins can use every Premium feature to support users. Admins do **not** train or publish models |
+| Administrator | Manage user accounts: open any user, edit their name, email and profile, change plan, role or status, send a password reset, sign them out or delete the account; add, edit and retire property detail categories; view site analytics and the admin log; view the automatic update record (read-only). Admins can use every Premium feature to support users. Admins do **not** train or publish models |
 | Automated system | Each month: download new resale sales and the price index, retrain, test against the live model, publish only if as good or better, and record the run |
 
 The server decides what each request gets (HTTP 401 `login_required`, 403 `premium_required` or `admin_required`);
@@ -41,7 +41,7 @@ the interface only reflects it.
 | Summary report (Premium) | One-page PDF of a prediction, including extra details |
 | Account | Edit profile and name, change password, delete account (password needed; personal data and predictions are removed) |
 | Forgotten password | Emailed 6-digit code; a reset signs out every device and sends a "password changed" email |
-| Admin page | Overview (accounts, profile analytics in aggregate, predictions, data, live models, next automatic update, admin log); Users (plan, role, status); Property categories (add, edit, retire; answers, effects and useful life); Automatic updates (schedule and run history, read-only) |
+| Admin page | Overview (accounts, profile analytics in aggregate, predictions, data, live models, next automatic update, admin log); Users (search, plan, role, status) and a page for each user (details, profile, plan, payments, recent predictions, admin history, delete); Property categories (add, edit, retire; answers, effects and useful life); Automatic updates (schedule and run history, read-only) |
 | Automatic monthly update | 03:00 Singapore time on the 1st of each month, in a background process. Downloads new HDB resale sales and Resale Price Index quarters from data.gov.sg, locates new blocks with OneMap, rebuilds the data in a staging folder and retrains. The new valuation model is published only if its error on the newest 9 months is no worse than the live model's (+0.1 point); the outlook model only if its 1-year back-test is within 1 point. Otherwise the live models stay. Each run is recorded. `python -m app.updater` runs it by hand |
 
 ## Email
@@ -71,6 +71,7 @@ be set as environment variables: `PREMIUM_PRICE_SGD`, `PREMIUM_PERIOD_DAYS`, `EX
   in 15 minutes locks further tries for that window.
 - Cross-site requests: writes from another site's `Origin` are refused (HTTP 403 `cross_site_request`).
 - A saved prediction can only be read, compared, reported on or deleted by its owner; others get 404.
+- Admins never see or set passwords: a reset emails a code to the user. Changing an email signs the user out and notifies both addresses.
 - Admin changes are written to an audit log shown on the admin page. Admins cannot remove their own admin role or
   disable themselves.
 - Visitors cannot reach address search, block details, predictions, scenarios, outlook, categories or the dashboard (HTTP 401).
@@ -145,7 +146,7 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 69 tests
+pytest -q                                               # 72 tests
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
                                                         # open http://localhost:8000 (API docs: /docs)
 
@@ -199,6 +200,8 @@ full design.
 | Signed in | POST, GET | `/api/subscription`, `/api/subscription/cancel`, `/api/subscription/resume`, `/api/subscription/payments` | Simulated payment, cancellation, resuming, history |
 | Premium | GET | `/api/predictions/{id}/report.pdf`, `/api/towns`, `/api/compare/towns`, `/api/compare/saved` | Report and comparisons |
 | Admin | GET, PATCH | `/api/admin/overview`, `/api/admin/users`, `/api/admin/users/{id}` | Overview and accounts |
+| Admin | GET, PUT | `/api/admin/users/{id}` | One user: read everything, edit name, email and profile |
+| Admin | POST | `/api/admin/users/{id}/password-reset`, `/sign-out`, `/delete` | Support actions on one user |
 | Admin | GET, POST, PUT, PATCH | `/api/admin/categories`, `/api/admin/categories/{id}` | Property detail categories |
 | Admin | GET | `/api/admin/updates` | Automatic update schedule and history (read-only) |
 | Anyone | GET | `/api/health` | Live model IDs |

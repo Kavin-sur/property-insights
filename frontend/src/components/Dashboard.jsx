@@ -130,7 +130,7 @@ export default function Dashboard({ user, onAction, onOpenSaved }) {
 
         <section className="dash-sec">
           <div className="h-head row"><h2 className="sec"><i className="dot" style={{ background: 'var(--blush)' }} />Your saved predictions</h2>{d.saved_count > 0 && <a className="h-link" href="#/saved">All {d.saved_count}</a>}</div>
-          {d.saved.length === 0 ? <p className="muted">Save a prediction and it appears here, with its figures kept exactly as they were.</p> : (
+          {d.saved.length === 0 ? <p className="muted">Predictions you save appear here.</p> : (
             <ul className="dash-saved">
               {d.saved.map((s) => (
                 <li key={s.prediction_id}>

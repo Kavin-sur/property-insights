@@ -60,10 +60,10 @@ export const featureGroups = () => [
     id: 'trust',
     title: 'Built to be trusted',
     field: 'blush',
-    intro: 'Accounts work the way you expect from a real product.',
+    intro: 'Current data, tested models and full control of your account.',
     items: [
-      { name: 'Verified accounts', plan: 'free', text: 'We email a code to confirm your address before the account is made. Forgotten passwords are reset the same way.' },
-      { name: 'Data that stays up to date', plan: 'free', text: 'New HDB sales and the price index are added automatically every month. A new model goes live only if it tests as accurate as the one before.' },
+      { name: 'A secure account', plan: 'free', text: 'Sign up with your email and reset your password whenever you need to.' },
+      { name: 'Data that stays up to date', plan: 'free', text: 'New HDB sales and price index figures are added every month.' },
       { name: 'Accuracy shown with every figure', plan: 'free', text: 'How close today’s estimate and each prediction usually are, tested on sales the model never saw.' },
       { name: 'Your data, your choice', plan: 'free', text: 'Edit your profile any time, or delete your account and everything saved with it.' },
     ],

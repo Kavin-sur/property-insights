@@ -53,6 +53,8 @@ from .estimator import Estimator, ValidationProblem
 from .insights import TownStats
 from .report import build_report
 from .schemas import (
+    AdminUserDelete,
+    AdminUserEdit,
     AdminUserUpdate,
     CategoryIn,
     CategoryStatus,
@@ -670,6 +672,46 @@ def admin_update_user(user_id: str, body: AdminUserUpdate, admin: dict = Depends
     if not changes:
         raise AccountProblem("nothing_to_change", "Choose a change to make.", None, 422)
     return accounts.admin_update(admin, user_id, changes)
+
+
+def user_page(user_id: str) -> dict:
+    return accounts.admin_view(user_id) | {
+        "saved": store.saved_counts().get(user_id, 0),
+        "flats_checked": store.count_for(user_id),
+        "predictions": store.recent(user_id),
+    }
+
+
+@app.get("/api/admin/users/{user_id}")
+def admin_user(user_id: str, _: dict = Depends(require_admin)):
+    return user_page(user_id)
+
+
+@app.put("/api/admin/users/{user_id}")
+def admin_edit_user(user_id: str, body: AdminUserEdit, admin: dict = Depends(require_admin)):
+    profile = body.profile and AccountStore.check_profile(
+        body.profile.model_dump(), set(towns.towns), set(towns.flat_types)
+    )
+    accounts.admin_edit(admin, user_id, body.name, body.email, profile)
+    return user_page(user_id)
+
+
+@app.post("/api/admin/users/{user_id}/password-reset")
+def admin_password_reset(user_id: str, admin: dict = Depends(require_admin)):
+    accounts.admin_send_reset(admin, user_id)
+    return user_page(user_id)
+
+
+@app.post("/api/admin/users/{user_id}/sign-out")
+def admin_sign_out(user_id: str, admin: dict = Depends(require_admin)):
+    accounts.admin_sign_out(admin, user_id)
+    return user_page(user_id)
+
+
+@app.post("/api/admin/users/{user_id}/delete")
+def admin_delete_user(user_id: str, body: AdminUserDelete, admin: dict = Depends(require_admin)):
+    accounts.admin_delete(admin, user_id, body.confirm_email)
+    return {"ok": True}
 
 
 @app.get("/api/admin/categories")

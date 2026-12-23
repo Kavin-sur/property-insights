@@ -363,7 +363,7 @@ export default function App() {
                 }
               }} />
             )}
-            {page === 'admin' && <AdminPage user={user} tab={route.id || 'overview'} onChanged={setUser} />}
+            {page === 'admin' && <AdminPage meta={meta} user={user} tab={route.id || 'overview'} id={route.extra} onChanged={setUser} onLeave={go} />}
             {page === 'notes' && <Notes id={route.id} />}
             {![...PUBLIC_PAGES, ...GUEST_ONLY, ...MEMBER_PAGES].includes(page) && (
               <div className="fo"><div className="gate"><p className="serif" style={{ margin: 0 }}>There is no page here.</p><a className="pill dark" href="#/">{user ? 'Go to your dashboard' : 'Go to the home page'}</a></div></div>

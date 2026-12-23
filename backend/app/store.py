@@ -267,6 +267,16 @@ class PredictionStore:
         ).fetchall()
         return [summary(json.loads(snap), pid, saved_at, label) for pid, snap, saved_at, label in rows]
 
+    def recent(self, user_id: str, limit: int = 10) -> list[dict]:
+        """The user's latest predictions, for the admin's user page."""
+        rows = self._conn.execute(
+            "SELECT p.prediction_id, p.response_snapshot, s.saved_at, s.label FROM prediction p"
+            " LEFT JOIN saved_prediction s ON s.prediction_id = p.prediction_id AND s.user_id = p.user_id"
+            " WHERE p.user_id = ? ORDER BY p.created_at DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+        return [summary(json.loads(snap), pid, saved_at, label) for pid, snap, saved_at, label in rows]
+
     def saved_counts(self) -> dict[str, int]:
         return dict(self._conn.execute("SELECT user_id, COUNT(*) FROM saved_prediction GROUP BY user_id").fetchall())
 

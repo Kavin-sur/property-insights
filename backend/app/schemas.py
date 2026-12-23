@@ -124,6 +124,16 @@ class AdminUserUpdate(BaseModel):
     status: Literal["active", "disabled"] | None = None
 
 
+class AdminUserEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=254)
+    profile: Profile | None = None
+
+
+class AdminUserDelete(BaseModel):
+    confirm_email: str = Field(min_length=1, max_length=254)
+
+
 class CategoryOptionIn(BaseModel):
     option_id: str | None = Field(default=None, max_length=64, description="Leave out to add a new option.")
     label: str = Field(min_length=1, max_length=60)

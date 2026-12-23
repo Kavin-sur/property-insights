@@ -19,7 +19,7 @@ function Profile({ meta, user, onChanged }) {
     try {
       const r = await updateProfile(name, { age_range, marital_status, gender, household_size, intent, budget_range, towns, flat_types, marketing_opt_in })
       onChanged(r.user)
-      setMsg({ ok: true, text: 'Saved. Your dashboard now follows these answers.' })
+      setMsg({ ok: true, text: 'Profile saved.' })
     } catch (ex) {
       setMsg({ ok: false, text: ex.message, field: ex.field })
     } finally {
@@ -52,7 +52,7 @@ function Password() {
     try {
       await changePassword(cur, next)
       setCur(''); setNext('')
-      setMsg({ ok: true, text: 'Password changed. Other devices have been logged out, and we emailed you a confirmation.' })
+      setMsg({ ok: true, text: 'Password changed. You have been logged out on your other devices.' })
     } catch (ex) {
       setMsg({ ok: false, text: ex.message, field: ex.field })
     } finally {
@@ -90,7 +90,7 @@ function Delete({ user, onDeleted }) {
   return (
     <section className="acc-sec" style={{ maxWidth: 620 }}>
       <h2 className="sec"><i className="dot" style={{ background: 'var(--coral)' }} />Delete your account</h2>
-      <p className="muted" style={{ marginTop: 0 }}>This removes your profile, every prediction you made and your saved list, and ends any subscription. It cannot be undone.</p>
+      <p className="muted" style={{ marginTop: 0 }}>This permanently deletes your profile, predictions and saved list, and ends any subscription.</p>
       {user.role === 'admin' && <p className="small">Admin accounts can be deleted only while another admin remains.</p>}
       {!open ? <button className="pill line" onClick={() => setOpen(true)}>Delete my account</button> : (
         <form onSubmit={go} noValidate className="confirm-box">

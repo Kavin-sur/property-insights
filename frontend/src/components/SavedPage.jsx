@@ -68,7 +68,7 @@ export default function SavedPage({ user, onOpen, onCompare, onUpgrade }) {
       )}
       {items?.length > 0 && (
         <>
-          <p className="muted" style={{ marginTop: 0 }}>Each saved prediction keeps the figures, model and scenario from the day it was made. Add a label to tell them apart, and tick up to {MAX_COMPARE} to compare.</p>
+          <p className="muted" style={{ marginTop: 0 }}>Tick up to {MAX_COMPARE} predictions to compare them.</p>
           <ul className="saved">
             {items.map((x) => {
               const on = picked.includes(x.prediction_id)

@@ -114,6 +114,12 @@ export const compareSaved = (ids) => request(`/api/compare/saved?${qs(ids.map((i
 export const adminOverview = () => request('/api/admin/overview')
 export const adminUsers = () => request('/api/admin/users')
 export const adminUpdateUser = (id, changes) => request(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', json: changes })
+const userUrl = (id, act = '') => `/api/admin/users/${encodeURIComponent(id)}${act}`
+export const adminUser = (id) => request(userUrl(id))
+export const adminEditUser = (id, body) => request(userUrl(id), { method: 'PUT', json: body })
+export const adminSendReset = (id) => request(userUrl(id, '/password-reset'), { method: 'POST' })
+export const adminSignOutUser = (id) => request(userUrl(id, '/sign-out'), { method: 'POST' })
+export const adminDeleteUser = (id, email) => request(userUrl(id, '/delete'), { method: 'POST', json: { confirm_email: email } })
 export const adminCategories = () => request('/api/admin/categories')
 export const adminAddCategory = (body) => request('/api/admin/categories', { method: 'POST', json: body })
 export const adminEditCategory = (id, body) => request(`/api/admin/categories/${encodeURIComponent(id)}`, { method: 'PUT', json: body })
