@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
-import { getTowns, compareTowns, listSaved, compareSaved, sgd, sgdK, titleCase, flatLabel, storeyLabel, dateLabel } from '../api'
+import { site, getTowns, compareTowns, listSaved, compareSaved, sgd, sgdK, titleCase, flatLabel, storeyLabel, dateLabel } from '../api'
 
 // series colours: blue, coral and green, checked to stay distinct for colour-blind viewers
 const COLORS = ['var(--blue)', 'var(--alt)', '#1a9a74']
-const DEFAULT_TOWNS = ['TAMPINES', 'PUNGGOL']
+// The towns the user follows; with only one, its neighbours in the same region fill the second place.
+function startTowns(followed) {
+  const nearby = Object.values(site.town_regions).find((ts) => ts.includes(followed[0])) || []
+  return [...new Set([...followed, ...nearby, ...site.towns])].slice(0, Math.min(3, Math.max(2, followed.length)))
+}
 
 // Quarterly median resale price for each town, one line per town, labelled at the line end.
 function HistoryChart({ rows }) {
@@ -39,7 +43,7 @@ function HistoryChart({ rows }) {
 
 function TownsTab({ followed }) {
   const [opts, setOpts] = useState(null)
-  const [picked, setPicked] = useState(() => [...new Set([...followed, ...DEFAULT_TOWNS])].slice(0, Math.min(3, Math.max(2, followed.length))))
+  const [picked, setPicked] = useState(() => startTowns(followed))
   const [flatType, setFlatType] = useState('4 ROOM')
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(null)
@@ -321,7 +325,7 @@ function SavedTab({ ids }) {
     )
   }
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 3 ? [...p, id] : p))
-  const years = rows ? [1, 3, 5, 10].filter((y) => rows.some((r) => r.future[String(y)])) : []
+  const years = rows ? site.horizons.filter((y) => rows.some((r) => r.future[String(y)])) : []
   const lastY = years.at(-1)
   // ranges start on for two flats and off for three, where the shaded areas overlap too much to read
   const showRange = rangeChoice ?? (rows?.length ?? 0) < 3

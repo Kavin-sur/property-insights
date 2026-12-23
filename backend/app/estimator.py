@@ -3,7 +3,7 @@
 current price  = valuation model (LightGBM) at the market level of its training data, brought to today's
                  level with the official HDB Resale Price Index
 future price   = value of the same flat at the target date, at today's level: shorter lease, plus the gain observed
-                 when MRT stations opened (2.1%) if an announced station brings the nearest MRT at least 0.3 km closer
+                 when past MRT stations opened (app/mrt_effect.py) if an announced station brings the nearest MRT at least 0.3 km closer
                  x projected market change from the market outlook model under an economic scenario
 """
 
@@ -19,6 +19,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from . import mrt_effect
 from .features import (
     FACTOR_GROUPS,
     FEATURES,
@@ -29,28 +30,13 @@ from .features import (
     load_amenities,
     storey_mid,
 )
-from .outlook import DRIVERS, LABEL, TREND_LABEL, MarketOutlook
+from .outlook import BACKTEST_FROM, DRIVERS, LABEL, START, TREND_LABEL, MarketOutlook
+from .settings import FREE_HORIZONS, HORIZONS, PREMIUM_HORIZONS, years_text
 
 ROOT = Path(__file__).resolve().parents[1]
-HORIZONS = [1, 3, 5, 10]
-FREE_HORIZONS = [1, 3]  # 5 and 10 years are Premium
 AREA_TOLERANCE = 0.10  # accept floor areas up to 10% outside what has been sold in the block
-# When MRT stations opened in 2019-2022, flats whose nearest station came at least 0.3 km closer rose 2.1% relative to
-# other flats of the same type in their town (95% CI 0.8% to 3.4%; 151 blocks, on average 0.79 km closer). The gain was
-# about the same for blocks that came more than 1 km closer (2.0%). The valuation model implies more (3.9%, and 4.7% for
-# the large moves), partly because buyers price a station in before it opens. So a future station adds the observed
-# average gain instead of the model's distance effect.
-MRT_CHECK = {
-    "observed_pct": 2.1,
-    "observed_ci_pct": [0.8, 3.4],
-    "model_implied_pct": 3.9,
-    "blocks": 151,
-    "min_cut_km": 0.3,
-    "large_moves": {"min_cut_km": 1.0, "blocks": 42, "observed_pct": 2.0, "model_implied_pct": 4.7},
-    "stations_opened": "Nov 2019 to Nov 2022 (Canberra; Thomson-East Coast Line stages 1-3)",
-}
 UPCOMING_RADIUS_KM = 1.0
-MIN_LEASE_SEEN = 45  # fewer than 0.4% of recorded sales had less remaining lease than this
+RARE_LEASE_SHARE = 0.004  # leases shorter than 99.6% of recorded sales are too rare for the model to have learned from
 
 
 class ValidationProblem(Exception):
@@ -98,6 +84,8 @@ class Estimator:
         self.blocks = pd.read_pickle(processed / "blocks.pkl").set_index("address")
         self.by_postal = {pc: a for a, pc in self.blocks.postal_code.dropna().items()}
         tx = pd.read_pickle(processed / "transactions.pkl")
+        self.min_lease_seen = int(tx.remaining_lease_years.quantile(RARE_LEASE_SHARE) // 5 * 5)
+        self.rare_lease_share = float((tx.remaining_lease_years < self.min_lease_seen).mean())
         self.recent = tx[tx.month >= tx.month.max() - pd.DateOffset(months=24)][
             ["address", "month", "flat_type", "storey_range", "floor_area_sqm", "resale_price"]
         ]
@@ -112,6 +100,8 @@ class Estimator:
         self.as_of_year = self.today_q.end_time.year + (self.today_q.end_time.month - 1) / 12
         self.today_date = self.today_q.end_time.normalize()
         self.amen = load_amenities(raw)
+        # measured when the model was trained; measured now for a model trained before this was recorded with it
+        self.new_mrt = self.bundle.get("new_mrt") or mrt_effect.measure(tx, self.amen)
 
     # ------------------------------------------------------------------ MRT stations over time
     def _mrt_at(self, b: pd.Series, when: pd.Timestamp) -> tuple[float, int]:
@@ -235,6 +225,19 @@ class Estimator:
             },
             "model": self.model_info(),
             "scenarios": self.outlook.list(),
+            "stations": self.new_stations(),
+            "lease": {"min_seen": self.min_lease_seen, "share_below": round(self.rare_lease_share, 4)},
+        }
+
+    def new_stations(self) -> dict:
+        """Stations added to the base list: how many have opened by today and how many are still to come."""
+        m = self.amen.mrt
+        new, opened = m[m.is_new], m.opened <= pd.Timestamp.now()
+        return {
+            "after": f"{m[~m.is_new].opened.max():%Y-%m}",
+            "total": int(len(new)),
+            "to_come": int((~opened[new.index]).sum()),
+            "last_year": int(new.opened.dt.year.max()) if len(new) else None,
         }
 
     def model_info(self) -> dict:
@@ -244,6 +247,7 @@ class Estimator:
             "algorithm": b["algorithm"],
             "property_segment": b["property_segment"],
             "data_period": b["data_period"],
+            "splits": b["splits"],
             "market_level_month": b["market_level"]["month"],
             "metrics": b["metrics"],
             "interval_method": b["conformal"]["method"],
@@ -261,10 +265,12 @@ class Estimator:
                     k: {kk: vv for kk, vv in v.items() if kk != "abs_p90_log"} for k, v in o["backtest"].items()
                 },
                 "backtest_note": o["backtest_note"],
+                "backtest_from": BACKTEST_FROM,
+                "history_from": START,
                 "sources": o["sources"],
                 "scenario_version": self.outlook.scenario_version,
             },
-            "new_mrt": {"check": MRT_CHECK, "radius_km": UPCOMING_RADIUS_KM},
+            "new_mrt": {"check": self.new_mrt, "radius_km": UPCOMING_RADIUS_KM},
         }
 
     # ------------------------------------------------------------------ validation
@@ -446,8 +452,8 @@ class Estimator:
             # 2) new MRT station open by the target date that brings the nearest station >= 0.3 km closer: observed average gain
             dist_then, st_then = self._mrt_at(b, tq.end_time.normalize())
             mrt_gain, station = 0.0, None
-            if dist_now - dist_then >= MRT_CHECK["min_cut_km"]:
-                mrt_gain = aged * MRT_CHECK["observed_pct"] / 100
+            if dist_now - dist_then >= self.new_mrt["min_cut_km"] and self.new_mrt["observed_pct"] > 0:
+                mrt_gain = aged * self.new_mrt["observed_pct"] / 100
                 station = {
                     **self._station(st_then),
                     "dist_km": round(dist_then, 2),
@@ -499,8 +505,9 @@ class Estimator:
         sc = self.outlook.scenarios[scenario]
         return {"scenario": scenario, "scenario_name": sc["name"], "description": sc["description"], "horizons": out}
 
-    def lease_curve(self, req, years: range = range(95, MIN_LEASE_SEEN - 1, -5)) -> list[list[float]]:
+    def lease_curve(self, req, years: range | None = None) -> list[list[float]]:
         """Value of the same flat at today's market level for different remaining leases (all else unchanged)."""
+        years = years or range(95, self.min_lease_seen - 1, -5)
         _, b, extra = self._validate(req)
         dist_now, _ = self._mrt_at(b, self.today_date)
         return [
@@ -516,7 +523,11 @@ class Estimator:
             "horizons": horizons,
             "locked": []
             if premium
-            else ["5 and 10-year predictions", "other economic scenarios", "economic factor breakdown"],
+            else [
+                f"{years_text(PREMIUM_HORIZONS)}-year predictions",
+                "other economic scenarios",
+                "economic factor breakdown",
+            ],
         }
         if (
             not premium
@@ -538,15 +549,15 @@ class Estimator:
             f"Today’s price comes from sales up to {model_month}, adjusted to {cur['market_level']['label']} prices with the official HDB Resale Price Index.",
             "Future prices assume the economic scenario shown. Scenario values are our own illustrative assumptions, not official forecasts.",
             f"Tested on past years, the market outlook was off by {bt['5']['mean_abs_error_pct']}% on average over 5 years and {bt['10']['mean_abs_error_pct']}% over 10 years, so read the range, not just the middle figure.",
-            f"An announced MRT station that brings the nearest station at least 0.3 km closer adds {MRT_CHECK['observed_pct']}%, the average gain seen when stations opened in 2019–2022, from its announced opening date. A delay moves the gain later.",
+            f"An announced MRT station that brings the nearest station at least {self.new_mrt['min_cut_km']} km closer adds {self.new_mrt['observed_pct']}%, the average gain measured when past stations opened, from its announced opening date. A delay moves the gain later.",
             "Distances are straight-line distances.",
         ]
         shortest = min(
             (h["remaining_lease_years"] for f in cur["future"] for h in f["horizons"] if h.get("available")), default=99
         )
-        if shortest < MIN_LEASE_SEEN:
+        if shortest < self.min_lease_seen:
             cur["limitations"].append(
-                f"By the later dates the lease falls below {MIN_LEASE_SEEN} years. Few flats with so little lease were sold in "
+                f"By the later dates the lease falls below {self.min_lease_seen} years. Few flats with so little lease were sold in "
                 "the data, so the model probably understates how much value the flat loses."
             )
         cur.pop("_ctx")

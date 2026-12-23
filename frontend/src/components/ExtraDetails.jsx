@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getCategories } from '../api'
+import { site, getCategories } from '../api'
 import { detailsPayload } from '../detailAnswers'
 
 const pctLabel = (p) => `${p > 0 ? '+' : p < 0 ? '−' : '±'}${Math.abs(p)}%`
@@ -70,7 +70,7 @@ export default function ExtraDetails({ answers, setAnswers, open, setOpen, block
         <div id="xd-body" className="xd-body">
           <p className="muted" style={{ marginTop: 0 }}>
             Sale records do not say whether a flat was renovated or how it faces, so the model cannot see these. Add what applies and skip the rest.
-            Each answer moves the estimate by the amount shown, set by our team from what buyers typically pay for it. Together they can move it by at most {data?.cap_pct ?? 15}%,
+            Each answer moves the estimate by the amount shown, set by our team from what buyers typically pay for it. Together they can move it by at most {site.details.cap_pct}%,
             and the result shows them separately from the model’s own estimate.
           </p>
           {err && <p className="err" role="alert">{err}</p>}

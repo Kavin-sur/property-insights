@@ -1,5 +1,5 @@
 // Product illustrations for the home page and notes. Each one draws real model output passed in as props.
-import { sgd, sgdK, flatLabel } from '../api'
+import { site, sgd, sgdK, flatLabel } from '../api'
 
 const scale = (d0, d1, r0, r1) => (v) => r0 + ((v - d0) / (d1 - d0)) * (r1 - r0)
 
@@ -16,7 +16,7 @@ export function MiniTimeline({ today, series, height = 220, showLegend = false }
   const all = series.flatMap((s) => s.points.flatMap((p) => [p.lower_bound, p.upper_bound])).concat(today)
   const lo = Math.floor(Math.min(...all) / 100000) * 100000
   const hi = Math.ceil(Math.max(...all) / 100000) * 100000
-  const X = scale(0, 10, L, W - R)
+  const X = scale(0, Math.max(...site.horizons), L, W - R)
   const Y = scale(lo, hi, H - B, T)
   const first = [{ years: 0, predicted_price: today, lower_bound: today, upper_bound: today }, ...series[0].points]
   const band = first.map((p) => `${X(p.years)},${Y(p.upper_bound)}`).concat([...first].reverse().map((p) => `${X(p.years)},${Y(p.lower_bound)}`)).join(' ')
@@ -38,7 +38,7 @@ export function MiniTimeline({ today, series, height = 220, showLegend = false }
       })}
       <circle cx={X(0)} cy={Y(today)} r="5" className="now" />
       <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="base" />
-      {[[0, 'Today'], [1, '1y'], [3, '3y'], [5, '5y'], [10, '10y']].map(([y, t]) => <text key={y} x={X(y)} y={H - 8} className="ax" textAnchor="middle">{t}</text>)}
+      {[[0, 'Today'], ...site.horizons.map((y) => [y, `${y}y`])].map(([y, t]) => <text key={y} x={X(y)} y={H - 8} className="ax" textAnchor="middle">{t}</text>)}
       {showLegend && series.map((s, i) => (
         <g key={s.name} transform={`translate(${L + i * 150},${T + 4})`}><rect width="14" height="3" y="-4" fill={s.color} /><text x="20" y="0" className="ax">{s.name}</text></g>
       ))}
@@ -91,7 +91,7 @@ export function LeaseArt({ curve }) {
 // Recorded HDB Resale Price Index with the baseline forecast and its band.
 export function IndexArt({ data }) {
   const W = 472, H = 220, L = 40, R = 12, T = 12, B = 28
-  const hist = data.history.filter(([q]) => q >= '2008Q1'), fc = data.forecast.slice(0, 20)
+  const hist = data.history.slice(-75), fc = data.forecast.slice(0, 20) // about 19 years back, 5 ahead
   const qx = (q) => +q.slice(0, 4) + (+q.slice(-1) - 1) / 4
   const vals = [...hist.map((h) => h[1]), ...fc.flatMap((f) => [f[2], f[3]])]
   const lo = Math.floor(Math.min(...vals) / 50) * 50, hi = Math.ceil(Math.max(...vals) / 50) * 50
@@ -99,11 +99,12 @@ export function IndexArt({ data }) {
   const Y = scale(lo, hi, H - B, T)
   const last = hist.at(-1)
   const band = [last, ...fc].map((p) => `${X(qx(p[0]))},${Y(p[3] ?? p[1])}`).concat([...fc].reverse().map((p) => `${X(qx(p[0]))},${Y(p[2])}`), `${X(qx(last[0]))},${Y(last[1])}`).join(' ')
-  const years = [2010, 2015, 2020, 2025, 2030]
+  const years = []
+  for (let y = Math.ceil(qx(hist[0][0]) / 5) * 5; y <= qx(fc.at(-1)[0]); y += 5) years.push(y)
   const ticks = []
   for (let v = lo; v <= hi; v += 50) ticks.push(v)
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="art-chart" role="img" aria-label="HDB Resale Price Index since 2008 and the baseline forecast for the next five years">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="art-chart" role="img" aria-label={`HDB Resale Price Index since ${hist[0][0].slice(0, 4)} and the baseline forecast for the next five years`}>
       {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="g" /><text x={L - 6} y={Y(v) + 4} className="ax" textAnchor="end">{v}</text></g>)}
       <polygon points={band} className="band" />
       <polyline points={hist.map((h) => `${X(qx(h[0]))},${Y(h[1])}`).join(' ')} fill="none" stroke="var(--ink)" strokeWidth="2" />

@@ -43,10 +43,11 @@ from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 
 from . import mailer
+from .settings import BUDGETS as BUDGET_BANDS
+from .settings import PREMIUM_PERIOD as PERIOD
+from .settings import PREMIUM_PRICE_SGD
 
 PLAN_CODE = "premium_monthly"
-PREMIUM_PRICE_SGD = 9.90
-PERIOD = timedelta(days=30)
 SESSION_LONG = timedelta(days=30)  # "Keep me logged in"
 SESSION_SHORT = timedelta(hours=12)
 MAX_FAILURES, FAILURE_WINDOW = 5, 15 * 60  # per email address
@@ -68,7 +69,7 @@ MARITAL = ["single", "engaged", "married", "divorced", "widowed"]
 GENDERS = ["female", "male", "other", "prefer_not_to_say"]
 HOUSEHOLD = ["1", "2", "3", "4", "5+"]
 INTENTS = ["buying", "selling", "investing", "exploring"]
-BUDGETS = ["under_400k", "400k_600k", "600k_800k", "800k_1m", "over_1m", "not_sure"]
+BUDGETS = [code for code, _, _ in BUDGET_BANDS] + ["not_sure"]
 MAX_TOWNS = 6
 
 DDL = """
@@ -625,7 +626,9 @@ class AccountStore:
         """Check the password again before a sensitive change, with the same limit on wrong tries as logging in."""
         key = f"p:{row['user_id']}"
         if self._throttled([key]):
-            raise AccountProblem("too_many_attempts", "Too many wrong tries. Try again in 15 minutes.", field, 429)
+            raise AccountProblem(
+                "too_many_attempts", f"Too many wrong tries. Try again in {FAILURE_WINDOW // 60} minutes.", field, 429
+            )
         if not verify_password(password, row["password_hash"]):
             self._failures[key].append(time.monotonic())
             raise AccountProblem("invalid_credentials", message, field, 401)

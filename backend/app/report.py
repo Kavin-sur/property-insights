@@ -70,7 +70,7 @@ FACTOR_HELP = {
     "All other features": "Everything else, combined.",
     "market": "Where HDB prices as a whole are heading.",
     "ageing": "One year less of lease each year lowers the value.",
-    "new_mrt": "A new station nearby adds about 2.1% once it opens.",
+    "new_mrt": "A new station nearby adds value once it opens.",
     "details": "Renovations and fittings lose value as they age.",
     "gdp": "Faster economic growth raises incomes and prices.",
     "cpi": "General price rises lift property prices too.",

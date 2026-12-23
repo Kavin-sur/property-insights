@@ -54,6 +54,14 @@ the interface only reflects it.
 
 `SECRET_KEY` signs codes and sign-up tickets; set it in production so codes survive a restart.
 
+
+### Changing product settings
+
+Prices, prediction years, budget bands, the example flat and the source link are in `backend/app/settings.py`. These can also
+be set as environment variables: `PREMIUM_PRICE_SGD`, `PREMIUM_PERIOD_DAYS`, `EXAMPLE_ADDRESS`, `EXAMPLE_FLAT_TYPE`,
+`EXAMPLE_FLOOR_AREA`, `EXAMPLE_STOREYS`, `EXAMPLE_BLOCK`, `SOURCE_URL`. The pages read them, and every accuracy figure, from
+`/api/meta`. Economic scenarios are in `data/raw/economic/scenarios.json`; extra property details are edited by admins.
+
 ## Security
 - Accounts: the email address is verified before the account exists; each account row records `email_verified_at`.
 - Passwords: scrypt with a random salt per account; at least 8 characters with a letter and a number.
@@ -77,7 +85,7 @@ today's price   = valuation model estimate × RPI(today) / RPI(model's market mo
                   (distance to MRT counts every station open today, including those opened since the data ended)
 aged value      = valuation model re-run with the lease h years shorter, at today's market level
 extra details   = × (1 + the details' share at the target date), each renovation wearing off over its useful life
-new MRT         = + 2.1% if an announced station opens by the target date and brings the nearest MRT ≥ 0.3 km closer
+new MRT         = + the measured gain (2.2% on the bundled data) if an announced station opens by the target date and brings the nearest MRT ≥ 0.3 km closer
 future price    = (aged value + new MRT) × (1 + predicted market change over h years under the scenario)
 90% range       = combines the valuation range with the outlook model's real-time back-tested error at that horizon
 ```
@@ -97,8 +105,9 @@ model on quarterly data from 1995.
 since November 2022 or announced, with LTA opening dates: Thomson-East Coast Line 4 and 5, Punggol Coast, Hume,
 Circle Line 6, Downtown Line 3 extension, Jurong Region Line, Cross Island Line phases 1 and 2 and the Punggol
 extension, and Brickland. When stations opened in 2019–2022, flats whose nearest station came at least 0.3 km closer
-rose **2.1%** relative to other flats in their town (95% CI 0.8% to 3.4%, 151 blocks); the valuation model's distance
-effect implies more (3.9%), so future stations add the observed 2.1% instead.
+rose **2.2%** relative to other flats of the same type in their town (95% range 1.5% to 3.0%, 148 blocks); the valuation
+model's distance effect implies more (3.6%), so future stations add the measured gain instead. `app/mrt_effect.py` measures
+it again whenever the valuation model is trained and stores it with the model.
 
 ### What changed and how much it helped
 
@@ -136,7 +145,7 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 65 tests
+pytest -q                                               # 69 tests
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
                                                         # open http://localhost:8000 (API docs: /docs)
 

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { sgd, sgdK } from '../api'
+import { site, sgd, sgdK } from '../api'
 
 export const LockIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -92,9 +92,10 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
   const W = width, H = height, L = 64, R = lockedFrom ? 64 : 150, T = 14, B = 34
   const pts = series.flatMap((s) => s.points.flatMap((p) => [p.lower_bound, p.upper_bound]))
   const a = Math.min(today, ...pts), b = Math.max(today, ...pts)
+  const END = Math.max(...site.horizons)
   const step = niceStep(b - a)
   const lo = Math.floor(a / step) * step, hi = Math.ceil(b / step) * step
-  const X = (y) => L + (y / 10) * (W - L - R)
+  const X = (y) => L + (y / END) * (W - L - R)
   const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B)
   const grid = []
   for (let v = lo; v <= hi + 1; v += step) grid.push(v)
@@ -114,7 +115,7 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="chart" role="img"
         aria-label={`Predicted price over the next years. ${series.map((s) => s.name + ': ' + s.points.map((p) => `${p.years} years ${sgd(p.predicted_price)}`).join(', ')).join('. ')}`}>
         {grid.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="grid" /><text x={L - 10} y={Y(v) + 4} className="ax" textAnchor="end">{sgdK(v)}</text></g>)}
-        {[[0, 'Today'], [1, '1 yr'], [3, '3 yrs'], [5, '5 yrs'], [10, '10 yrs']].map(([x, l]) => (
+        {[[0, 'Today'], ...site.horizons.map((y) => [y, y === 1 ? '1 yr' : `${y} yrs`])].map(([x, l]) => (
           <g key={x}><text x={X(x)} y={H - B + 20} className="ax" textAnchor="middle">{l}</text><line x1={X(x)} x2={X(x)} y1={H - B} y2={H - B + 5} stroke="#000" /></g>
         ))}
         {series.map((s) => {
@@ -140,9 +141,9 @@ export function Timeline({ today, series, width = 640, height = 280, lockedFrom 
         <circle cx={X(0)} cy={Y(today)} r="6.5" fill="#000" stroke="#fff" strokeWidth="2" />
         {lockedFrom && (
           <g>
-            <rect x={X(lockedFrom) - 12} y={T} width={X(10) - X(lockedFrom) + 24} height={H - B - T} fill="#fff" opacity=".28" rx="10" />
-            {[lockedFrom, 10].filter((y, i, a) => a.indexOf(y) === i).map((y) => <line key={y} x1={X(y)} x2={X(y)} y1={T} y2={H - B} stroke="#000" strokeDasharray="3 4" opacity=".35" />)}
-            <g transform={`translate(${(X(lockedFrom) + X(10)) / 2 - (lockLabel.length > 8 ? 62 : 46)},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
+            <rect x={X(lockedFrom) - 12} y={T} width={X(END) - X(lockedFrom) + 24} height={H - B - T} fill="#fff" opacity=".28" rx="10" />
+            {[lockedFrom, END].filter((y, i, a) => a.indexOf(y) === i).map((y) => <line key={y} x1={X(y)} x2={X(y)} y1={T} y2={H - B} stroke="#000" strokeDasharray="3 4" opacity=".35" />)}
+            <g transform={`translate(${(X(lockedFrom) + X(END)) / 2 - (lockLabel.length > 8 ? 62 : 46)},${(T + H - B) / 2 - 16})`} style={{ cursor: onUnlock ? 'pointer' : 'default' }} onClick={onUnlock}>
               <rect width={lockLabel.length > 8 ? 124 : 92} height="30" rx="15" fill="var(--coral)" /><text x={lockLabel.length > 8 ? 62 : 46} y="20" textAnchor="middle" className="dl">{lockLabel}</text>
             </g>
           </g>

@@ -1,8 +1,10 @@
+import { site, listOf } from './api'
+
 // Every feature of the product and the plan that includes it. One list for the landing page, the features page,
 // its pricing table and the plans page, so they always agree with each other and with what the server allows.
 // plan: 'free' = any registered account (Free plan), 'premium' = Premium only, 'partial' = basic version on Free.
 
-export const FEATURE_GROUPS = [
+export const featureGroups = () => [
   {
     id: 'today',
     title: 'Know what a flat is worth today',
@@ -30,14 +32,14 @@ export const FEATURE_GROUPS = [
     id: 'future',
     title: 'See where the price is heading',
     field: 'lilac',
-    intro: 'Predictions driven by Singapore’s economy, tested on forecasts made every quarter since 2005.',
+    intro: `Predictions driven by Singapore’s economy, tested on forecasts made every quarter since ${site.model.outlook.backtest_from.slice(0, 4)}.`,
     items: [
-      { name: '1 and 3-year predictions', plan: 'free', text: 'The likely price and its range, with how much comes from market growth and how much from the shorter lease.' },
-      { name: '5 and 10-year predictions', plan: 'premium', text: 'The long view for planning a sale, an upgrade or retirement.' },
-      { name: 'New MRT stations counted from their opening date', plan: 'free', text: '51 new and announced stations. A flat gains when its station opens, not before.' },
-      { name: 'Economic scenarios', plan: 'partial', free: 'Baseline', premium: 'All 6', text: 'Compare the baseline with higher interest rates, a slowdown, stronger growth, tighter cooling measures or more new flats.' },
+      { name: `${listOf(site.free_horizons)}-year predictions`, plan: 'free', text: 'The likely price and its range, with how much comes from market growth and how much from the shorter lease.' },
+      { name: `${listOf(site.premium_horizons)}-year predictions`, plan: 'premium', text: 'The long view for planning a sale, an upgrade or retirement.' },
+      { name: 'New MRT stations counted from their opening date', plan: 'free', text: `${site.stations.total} new and announced stations. A flat gains when its station opens, not before.` },
+      { name: 'Economic scenarios', plan: 'partial', free: 'Baseline', premium: `All ${site.scenarios.length}`, text: 'Compare the baseline with higher interest rates, a slowdown, stronger growth, tighter cooling measures or more new flats.' },
       { name: 'What drives the future price', plan: 'premium', text: 'The market growth split into GDP, interest rates, inflation, population, new supply and cooling measures.' },
-      { name: 'National market outlook', plan: 'free', text: 'The HDB Resale Price Index since 1990 and where it is heading.' },
+      { name: 'National market outlook', plan: 'free', text: 'The HDB Resale Price Index, recorded and predicted.' },
     ],
   },
   {
@@ -68,5 +70,5 @@ export const FEATURE_GROUPS = [
   },
 ]
 
-export const ALL_FEATURES = FEATURE_GROUPS.flatMap((g) => g.items)
+export const allFeatures = () => featureGroups().flatMap((g) => g.items)
 export const PLAN_LABEL = { free: 'Free account', premium: 'Premium', partial: 'Free and Premium' }

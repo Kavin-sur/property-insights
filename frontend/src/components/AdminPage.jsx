@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
+import { site,
   adminOverview, adminUsers, adminUpdateUser, adminCategories, adminAddCategory, adminEditCategory, adminCategoryStatus,
   adminUpdates, dateLabel, townLabel, CHOICE_LABELS,
 } from '../api'
@@ -218,7 +218,7 @@ function CategoryEditor({ start, groups, onSaved, onCancel }) {
       </div>
       <fieldset className="field pf-set">
         <legend className="lab">{one ? (c.input_type === 'count' ? 'Adjustment per unit' : 'Adjustment when it applies') : 'Answers and their adjustments'}</legend>
-        <p className="help" style={{ marginTop: -4 }}>A percentage of the model’s estimate, from −10% to +10%. All of a user’s details together are limited to ±15%.</p>
+        <p className="help" style={{ marginTop: -4 }}>A percentage of the model’s estimate, from −{site.details.max_option_pct}% to +{site.details.max_option_pct}%. All of a user’s details together are limited to ±{site.details.cap_pct}%.</p>
         {(one ? c.options.slice(0, 1) : c.options).map((o, i) => (
           <div key={o.option_id || i} className="opt-row">
             <input className="inp" aria-label={`Answer ${i + 1}`} value={o.label} onChange={(e) => setOpt(i, 'label', e.target.value)} maxLength={60} placeholder={one ? 'Label' : 'Answer'} />

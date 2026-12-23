@@ -1,4 +1,4 @@
-import { FEATURE_GROUPS } from '../features'
+import { featureGroups } from '../features'
 
 const Tick = ({ on, label }) => (on
   ? <span className="pr-yes" aria-label={`Included${label ? `: ${label}` : ''}`}>{label || <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" /></svg>}</span>
@@ -15,13 +15,13 @@ export default function Pricing({ meta, user, compact = false }) {
         <section className="pr-card">
           <h3>Registered</h3>
           <p className="pr-price">S$0<span> free for good</span></p>
-          <p>Everything you need to value a flat today and over the next three years, with a dashboard that follows your plans.</p>
+          <p>Everything you need to value a flat today and up to {Math.max(...meta.free_horizons)} years ahead, with a dashboard that follows your plans.</p>
           {!user && <a className="pill primary" href="#/signup">Create a free account</a>}
         </section>
         <section className="pr-card field-coral">
           <h3>Premium</h3>
           <p className="pr-price">{price}<span> a month</span></p>
-          <p>The 10-year view, every economic scenario, side-by-side comparisons and PDF reports. Cancel any time.</p>
+          <p>The {Math.max(...meta.horizons)}-year view, every economic scenario, side-by-side comparisons and PDF reports. Cancel any time.</p>
           {premiumCta}
         </section>
       </div>
@@ -30,7 +30,7 @@ export default function Pricing({ meta, user, compact = false }) {
           <table className="tbl pr-table">
             <caption className="sr">Features in each plan</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col" className="c">Registered</th><th scope="col" className="c">Premium</th></tr></thead>
-            {FEATURE_GROUPS.map((g) => (
+            {featureGroups().map((g) => (
               <tbody key={g.id}>
                 <tr className="pr-group"><th colSpan="3" scope="colgroup">{g.title}</th></tr>
                 {g.items.map((f) => (

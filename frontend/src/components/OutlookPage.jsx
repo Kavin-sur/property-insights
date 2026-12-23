@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Timeline, FactorBars, IndexChart, LockIcon } from './ui'
 import { factorInfo } from '../factorInfo'
 import { seriesFor } from '../series'
-import { getOutlook, getScenarios, sgd, titleCase, flatLabel } from '../api'
+import { site, listOf, getOutlook, getScenarios, sgd, titleCase, flatLabel } from '../api'
 
 const yrs = (n) => `${n} ${n === 1 ? 'year' : 'years'}`
 
@@ -32,7 +32,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
         </div>
         {result && (
           <div className="seg" role="group" aria-label="Prediction horizon">
-            {[1, 3, 5, 10].map((y) => {
+            {site.horizons.map((y) => {
               const ok = base.horizons.some((x) => x.years === y && x.available)
               return <button key={y} aria-pressed={hb.years === y} disabled={!ok} onClick={() => setHorizon(y)}>{yrs(y)}{!ok && <> <LockIcon /></>}</button>
             })}
@@ -55,7 +55,7 @@ export default function OutlookPage({ result, plan, horizon, setHorizon, scenari
 
       {!premium && (
         <div className="gate" style={{ marginTop: 18 }}>
-          <p className="serif" style={{ margin: 0 }}>Scenarios, the 5 and 10-year predictions and the full factor split are part of Premium.</p>
+          <p className="serif" style={{ margin: 0 }}>Scenarios, the {listOf(site.premium_horizons)}-year predictions and the full factor split are part of Premium.</p>
           <button className="pill dark" onClick={onUpgrade}>See Premium</button>
         </div>
       )}

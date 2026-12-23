@@ -14,6 +14,7 @@ Every card says which profile answers produced it, and the profile can be change
 from __future__ import annotations
 
 from .insights import TownStats
+from .settings import BUDGETS, FREE_HORIZONS, PREMIUM_HORIZONS, budget_label, years_text
 
 HDB_COUPLES = (
     "https://www.hdb.gov.sg/cs/infoweb/residential/buying-a-flat/understanding-your-eligibility-and-housing-loan-options"
@@ -21,11 +22,8 @@ HDB_COUPLES = (
 )
 HDB_SINGLES = "https://www.mynicehome.gov.sg/get-started/hdb-buying-guide-singles/"
 BUDGET_BANDS = {
-    "under_400k": (0, 400_000, "under S$400,000"),
-    "400k_600k": (400_000, 600_000, "S$400,000 to S$600,000"),
-    "600k_800k": (600_000, 800_000, "S$600,000 to S$800,000"),
-    "800k_1m": (800_000, 1_000_000, "S$800,000 to S$1 million"),
-    "over_1m": (1_000_000, float("inf"), "over S$1 million"),
+    code: (lo, hi, budget_label(lo, hi, lambda v: f"S${v:,.0f}").replace("Under", "under").replace("Over", "over"))
+    for code, lo, hi in BUDGETS
 }
 HOUSEHOLD_TYPES = {"1": ["3 ROOM"], "2": ["3 ROOM"], "3": ["4 ROOM"], "4": ["4 ROOM"], "5+": ["5 ROOM"]}
 INTENT_TEXT = {
@@ -62,9 +60,9 @@ def primary_action(intent: str, premium: bool, first: bool) -> dict:
     if intent == "investing":
         return {
             "title": "See where prices are heading",
-            "text": "Compare 5 and 10-year predictions under different economic scenarios."
+            "text": f"Compare {years_text(PREMIUM_HORIZONS)}-year predictions under different economic scenarios."
             if premium
-            else "Predict a flat 1 and 3 years ahead. Premium adds 5 and 10 years and economic scenarios.",
+            else f"Predict a flat {years_text(FREE_HORIZONS)} years ahead. Premium adds {years_text(PREMIUM_HORIZONS)} years and economic scenarios.",
             "cta": "Open the future outlook" if premium else "Predict a flat",
             "route": "outlook" if premium else "predict",
             "open_details": False,
@@ -223,7 +221,7 @@ class Dashboard:
             "upsell": None
             if premium
             else [
-                "5 and 10-year predictions",
+                f"{years_text(PREMIUM_HORIZONS)}-year predictions",
                 "Economic scenarios and the factors behind future prices",
                 "Compare saved flats and towns side by side",
                 "Downloadable PDF reports",

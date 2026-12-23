@@ -106,14 +106,19 @@ def load_amenities(raw_dir) -> Amenities:
     after the training data ends do not change the training features."""
     mrt = pd.read_csv(f"{raw_dir}/mrt_stations.csv").rename(columns={"mrt_station_name": "name"})
     mrt["line"] = None
+    mrt["is_new"] = False
     new_path = Path(raw_dir) / "mrt_stations_new.csv"
     if new_path.exists():
-        new = pd.read_csv(new_path).rename(columns={"mrt_station_name": "name"})
-        mrt = pd.concat([mrt, new[["name", "line", "latitude", "longitude", "opening_date"]]], ignore_index=True)
+        new = pd.read_csv(new_path).rename(columns={"mrt_station_name": "name"}).assign(is_new=True)
+        mrt = pd.concat(
+            [mrt, new[["name", "line", "latitude", "longitude", "opening_date", "is_new"]]], ignore_index=True
+        )
     mrt["opened"] = pd.to_datetime(mrt.opening_date, format="%d %B %Y")
     malls = pd.read_csv(f"{raw_dir}/malls.csv")[["name", "latitude", "longitude"]]
     schools = pd.read_csv(f"{raw_dir}/primary_schools.csv")[["name", "latitude", "longitude"]]
-    return Amenities(mrt[["name", "line", "latitude", "longitude", "opened"]].reset_index(drop=True), malls, schools)
+    return Amenities(
+        mrt[["name", "line", "latitude", "longitude", "opened", "is_new"]].reset_index(drop=True), malls, schools
+    )
 
 
 def as_frame(rows: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:

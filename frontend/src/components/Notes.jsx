@@ -1,4 +1,4 @@
-import { NOTES, noteById } from '../notes'
+import { buildNotes } from '../notes'
 import { NoteArt } from './art'
 import { useHomeData } from '../useHomeData'
 
@@ -20,7 +20,8 @@ function Body({ blocks }) {
 
 export default function Notes({ id }) {
   const data = useHomeData()
-  const note = id && noteById(id)
+  const NOTES = buildNotes(data.ex)
+  const note = id && NOTES.find((n) => n.id === id)
   if (note) {
     const rest = NOTES.filter((n) => n.id !== note.id)
     return (

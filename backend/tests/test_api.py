@@ -1,9 +1,12 @@
 """What visitors can and cannot reach, and the prediction API for signed-in users."""
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 from helpers import GOOD, new_user
 
-from app.main import app
+from app import mrt_effect
+from app.main import PROCESSED, app, estimator, town_regions
 
 visitor = TestClient(app)
 member, _ = new_user()
@@ -108,6 +111,32 @@ def test_a_prediction_is_readable_only_by_its_owner():
     assert visitor.get(f"/api/predictions/{pid}").status_code == 401
 
 
+def test_the_mrt_gain_is_measured_from_the_sales():
+    m = estimator.new_mrt
+    assert m["blocks"] >= 30 and m["observed_ci_pct"][0] <= m["observed_pct"] <= m["observed_ci_pct"][1]
+
+
+def test_no_gain_is_added_when_it_cannot_be_measured():
+    tx = pd.read_pickle(PROCESSED / "transactions.pkl")
+    early = tx[tx.month < "2018-01"]  # one year of sales: no station has a year of sales on both sides of its opening
+    assert mrt_effect.measure(early, estimator.amen)["observed_pct"] == 0
+
+
+def test_the_pages_get_their_figures_from_the_server():
+    m = visitor.get("/api/meta").json()
+    s = m["stations"]
+    assert 0 <= s["to_come"] <= s["total"] and s["total"] > 0
+    assert sorted(t for ts in m["town_regions"].values() for t in ts) == sorted(m["towns"])  # none left out
+    ex = visitor.get("/api/example").json()
+    d = ex["details_example"]
+    assert d["model_estimate"] == ex["estimated_price"] and d["items"]
+    assert d["estimated_price"] == pytest.approx(d["model_estimate"] * (1 + d["total_pct"] / 100), abs=1000)
+
+
+def test_a_new_town_is_still_offered():
+    assert town_regions(["BEDOK", "NEW TOWN"]) == {"East": ["BEDOK"], "Other": ["NEW TOWN"]}
+
+
 def test_announced_mrt_station_adds_observed_gain_from_its_opening_date():
     # 297C Choa Chu Kang Ave 2: about 2.2 km from an MRT today; Choa Chu Kang West (JRL) opens about 0.4 km away in 2028
     b = member.get("/api/blocks/683297").json()
@@ -117,7 +146,9 @@ def test_announced_mrt_station_adds_observed_gain_from_its_opening_date():
     assert hz[1]["new_mrt"] is None  # not open yet one year ahead
     gain = next(x for x in hz[3]["breakdown"] if x["key"] == "new_mrt")
     assert hz[3]["new_mrt"]["name"] == "Choa Chu Kang West"
-    assert abs(gain["effect_sgd"] / hz[3]["aged_value"] - 0.021) < 0.003  # the observed 2.1% gain
+    assert (
+        abs(gain["effect_sgd"] / hz[3]["aged_value"] - estimator.new_mrt["observed_pct"] / 100) < 0.003
+    )  # the measured gain
 
 
 def test_stations_opened_since_the_data_ended_count_today():

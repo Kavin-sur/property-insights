@@ -20,6 +20,7 @@ The first admin is created from the ADMIN_EMAIL and ADMIN_PASSWORD environment v
 
 from __future__ import annotations
 
+import copy
 import os
 import secrets
 import threading
@@ -32,22 +33,23 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import details as detail_rules
-from . import mailer
+from . import mailer, settings
 from .accounts import (
     AGE_RANGES,
     BUDGETS,
+    CODE_ATTEMPTS,
+    CODE_MINUTES,
     GENDERS,
     HOUSEHOLD,
     INTENTS,
     MARITAL,
     MAX_TOWNS,
-    PREMIUM_PRICE_SGD,
     AccountProblem,
     AccountStore,
 )
 from .dashboard import Dashboard
-from .details import CategoryStore, DetailProblem
-from .estimator import FREE_HORIZONS, HORIZONS, Estimator, ValidationProblem
+from .details import MAX_OPTION_PCT, TOTAL_CAP_PCT, CategoryStore, DetailProblem
+from .estimator import Estimator, ValidationProblem
 from .insights import TownStats
 from .report import build_report
 from .schemas import (
@@ -209,10 +211,15 @@ def health():
 def meta():
     """What the pages need before anyone signs in: model facts for the landing page and the sign-up choices."""
     return estimator.meta() | {
-        "premium_price_sgd": PREMIUM_PRICE_SGD,
+        "premium_price_sgd": settings.PREMIUM_PRICE_SGD,
+        "premium_period_days": settings.PREMIUM_PERIOD.days,
+        "premium_horizons": settings.PREMIUM_HORIZONS,
+        "source_url": settings.SOURCE_URL,
+        "codes": {"minutes": CODE_MINUTES, "attempts": CODE_ATTEMPTS},
+        "details": {"max_option_pct": MAX_OPTION_PCT, "cap_pct": TOTAL_CAP_PCT},
         "mail_mode": mailer.mode(),
         "towns": towns.towns,
-        "town_regions": TOWN_REGIONS,
+        "town_regions": town_regions(towns.towns),
         "flat_types": towns.flat_types,
         "profile_choices": {
             "age_range": AGE_RANGES,
@@ -221,6 +228,7 @@ def meta():
             "household_size": HOUSEHOLD,
             "intent": INTENTS,
             "budget_range": BUDGETS,
+            "budget_labels": {c: settings.budget_label(lo, hi) for c, lo, hi in settings.BUDGETS},
             "max_towns": MAX_TOWNS,
         },
     }
@@ -242,18 +250,16 @@ TOWN_REGIONS = {
     "East": ["BEDOK", "PASIR RIS", "TAMPINES"],
     "North": ["SEMBAWANG", "WOODLANDS", "YISHUN"],
     "North-East": ["ANG MO KIO", "HOUGANG", "PUNGGOL", "SENGKANG", "SERANGOON"],
-    "West": ["BUKIT BATOK", "BUKIT PANJANG", "CHOA CHU KANG", "CLEMENTI", "JURONG EAST", "JURONG WEST"],
+    "West": ["BUKIT BATOK", "BUKIT PANJANG", "CHOA CHU KANG", "CLEMENTI", "JURONG EAST", "JURONG WEST", "TENGAH"],
 }
 
 
-EXAMPLE_BLOCK = "683297"  # 297C Choa Chu Kang Ave 2, near the Jurong Region Line
-EXAMPLE = {
-    "property_type": "hdb",
-    "address": "520275",
-    "flat_type": "4 ROOM",
-    "floor_area_sqm": 105,
-    "storey_range": "10 TO 12",
-}
+def town_regions(known: list[str]) -> dict[str, list[str]]:
+    """The towns that have recorded sales, by region. A new town the map does not know yet is still offered."""
+    out = {r: [t for t in ts if t in known] for r, ts in TOWN_REGIONS.items()}
+    placed = {t for ts in out.values() for t in ts}
+    out["Other"] = [t for t in known if t not in placed]
+    return {r: ts for r, ts in out.items() if ts}
 
 
 @app.get("/api/example")
@@ -263,12 +269,37 @@ def example():
     visitors cannot choose the address."""
     global _example
     if _example is None:
-        req = PredictionRequest(**EXAMPLE, scenario="slowdown")
+        req = PredictionRequest(**settings.EXAMPLE_FLAT, scenario="slowdown")
         _example = estimator.predict(req, ["baseline", "slowdown"], True)
         _example["lease_curve"] = estimator.lease_curve(req)
-        _example["example_block"] = estimator.block(EXAMPLE_BLOCK)
+        _example["example_block"] = estimator.block(settings.EXAMPLE_BLOCK)
         _example["outlook"] = estimator.outlook_series(estimator.outlook.baseline)
-    return _example
+    return _example | {"details_example": details_example(_example)}
+
+
+def details_example(base: dict) -> dict | None:
+    """The example flat with three extra details picked from the live categories, so it follows what admins offer."""
+    year, cats = estimator.today_q.year, categories.all()
+    renovation = next((c for c in cats if c["input_type"] == "choice" and c["life_years"]), None)
+    counted = next((c for c in cats if c["input_type"] == "count"), None)
+    drawback = next(
+        ((c, o) for c in cats if c["input_type"] in ("choice", "yesno") for o in c["options"] if o["effect_pct"] < 0),
+        None,
+    )
+    picks = []
+    if renovation:
+        picks.append((renovation, renovation["options"][0], {"year_done": year - 2}))
+    if counted:
+        extra = {"quantity": min(3, counted["max_count"])} | ({"year_done": year - 2} if counted["life_years"] else {})
+        picks.append((counted, counted["options"][0], extra))
+    if drawback:
+        picks.append((drawback[0], drawback[1], {}))
+    if not picks:
+        return None
+    choices = [{"category_id": c["category_id"], "option_ids": [o["option_id"]], **x} for c, o, x in picks]
+    snap = copy.deepcopy(base)
+    detail_rules.apply(snap, categories.resolve(choices, None, year), year)
+    return snap["details"] | {"estimated_price": snap["estimated_price"]}
 
 
 # ------------------------------------------------------------------ creating an account and signing in
@@ -375,7 +406,7 @@ def delete_account(body: DeleteAccount, request: Request, response: Response, us
 @app.get("/api/dashboard")
 def get_dashboard(user: dict = Depends(require_user)):
     premium = is_premium(user)
-    horizons = HORIZONS if premium else FREE_HORIZONS
+    horizons = settings.HORIZONS if premium else settings.FREE_HORIZONS
     base = estimator.outlook.baseline
     market = {
         "label": estimator.meta()["today"]["label"],

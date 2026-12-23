@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { FEATURE_GROUPS, PLAN_LABEL } from '../features'
+import { featureGroups, PLAN_LABEL } from '../features'
 import { useHomeData } from '../useHomeData'
 import { MiniTimeline, BlockArt } from './art'
 import { FactorBars } from './ui'
 import Pricing from './Pricing'
-import { sgd, titleCase } from '../api'
+import { sgd, signed, titleCase } from '../api'
 
 const PlanTag = ({ f }) => (
   <span className={`ftag ${f.plan}`}>{f.plan === 'partial' ? `${f.free} free, ${f.premium.toLowerCase()} with Premium` : PLAN_LABEL[f.plan]}</span>
@@ -18,14 +18,16 @@ function Showcase({ id, ex, block }) {
   if (id === 'future') return <div className="h-card"><p className="h-k">Same flat, two economies</p><MiniTimeline today={ex.estimated_price} series={[{ name: 'Baseline', color: 'var(--blue)', points: ex.future[0].horizons }, { name: ex.future[1].scenario_name, color: 'var(--dn)', points: ex.future[1].horizons }]} showLegend /></div>
   if (id === 'plan' && block) return <div className="h-card"><p className="h-k">{titleCase(block.address)}, near a new MRT line</p><BlockArt block={block} /></div>
   if (id === 'details') {
-    const rows = [['Model’s estimate', ex.estimated_price, null], ['Kitchen fully remodelled in 2024', ex.estimated_price * 0.026, 'up'], ['3 air-conditioner units', ex.estimated_price * 0.012, 'up'], ['Faces a main road', -ex.estimated_price * 0.015, 'dn']]
-    const total = rows.reduce((a, r) => a + r[1], 0)
+    const d = ex.details_example
+    if (!d) return null
+    const name = (it) => `${it.category}: ${it.quantity > 1 ? `${it.quantity} ${it.unit_label}` : it.option}${it.year_done ? ` (${it.year_done})` : ''}`
     return (
       <div className="h-card">
-        <p className="h-k">Illustration: extra details on the example flat</p>
+        <p className="h-k">Extra details on the example flat</p>
         <table className="tbl xd-tbl"><tbody>
-          {rows.map(([k, v, dir]) => <tr key={k}><td>{k}</td><td className={`r ${dir || ''}`}>{dir ? (v >= 0 ? '+' : '−') : ''}{sgd(Math.abs(Math.round(v / 1000) * 1000))}</td></tr>)}
-          <tr className="you"><td>Your estimate</td><td className="r">{sgd(Math.round(total / 1000) * 1000)}</td></tr>
+          <tr><td>Model’s estimate</td><td className="r">{sgd(d.model_estimate)}</td></tr>
+          {d.items.map((it) => <tr key={it.option_id}><td>{name(it)}</td><td className={`r ${it.effect_sgd >= 0 ? 'up' : 'dn'}`}>{signed(it.effect_sgd)}</td></tr>)}
+          <tr className="you"><td>Your estimate</td><td className="r">{sgd(d.estimated_price)}</td></tr>
         </tbody></table>
       </div>
     )
@@ -35,6 +37,7 @@ function Showcase({ id, ex, block }) {
 
 export default function FeaturesPage({ meta, user, focus }) {
   const { ex, block } = useHomeData()
+  const FEATURE_GROUPS = featureGroups()
   const pricing = useRef(null)
   useEffect(() => { if (focus === 'pricing') pricing.current?.scrollIntoView({ block: 'start' }) }, [focus])
   return (

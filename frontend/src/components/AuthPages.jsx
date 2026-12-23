@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, signupStart, signupVerify, signupComplete, forgotPassword, resetPassword, demoInbox } from '../api'
+import { site, login, signupStart, signupVerify, signupComplete, forgotPassword, resetPassword, demoInbox } from '../api'
 import ProfileFields from './ProfileFields'
 import { EMPTY_PROFILE, profileComplete } from '../profile'
 import { HdbArt } from './ui'
@@ -182,7 +182,7 @@ export function SignupPage({ meta, onAuthed }) {
         {step === 1 && (
           <form onSubmit={(e) => { e.preventDefault(); verify() }} noValidate>
             <h1 className="serif d1" tabIndex={-1} ref={top}>Check your email</h1>
-            <p className="lead">If <b>{email}</b> can be used for a new account, a 6-digit code is on its way. It works for 15 minutes. If this address already has an account, we have emailed it instead.</p>
+            <p className="lead">If <b>{email}</b> can be used for a new account, a 6-digit code is on its way. It works for {site.codes.minutes} minutes. If this address already has an account, we have emailed it instead.</p>
             <div className="field" style={{ marginTop: 30 }}>
               <label htmlFor="s-code">6-digit code</label>
               <input id="s-code" className="inp code-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
@@ -195,7 +195,7 @@ export function SignupPage({ meta, onAuthed }) {
               <button type="button" className="pill line" disabled={busy || wait > 0} onClick={() => send(true)}>{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
               <button type="button" className="pill line" onClick={() => { setStep(0); setErr(null); setInfo(null) }}>Use a different email</button>
             </div>
-            <p className="fine" style={{ marginTop: 16 }}>Can’t find it? Check your spam folder. After 5 wrong tries the code stops working and you can ask for a new one.</p>
+            <p className="fine" style={{ marginTop: 16 }}>Can’t find it? Check your spam folder. After {site.codes.attempts} wrong tries the code stops working and you can ask for a new one.</p>
           </form>
         )}
 
@@ -283,7 +283,7 @@ export function ForgotPage({ meta, onDone }) {
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); reset() }} noValidate>
             <h1 className="serif d1">Choose a new password</h1>
-            <p className="lead">If <b>{email}</b> has an account, a code is on its way. It works for 15 minutes. Resetting logs you out on every device.</p>
+            <p className="lead">If <b>{email}</b> has an account, a code is on its way. It works for {site.codes.minutes} minutes. Resetting logs you out on every device.</p>
             <div className="field" style={{ marginTop: 30 }}>
               <label htmlFor="f-code">6-digit code</label>
               <input id="f-code" className="inp code-inp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />

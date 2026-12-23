@@ -32,6 +32,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .settings import HORIZONS
+
 DRIVERS = ["gdp", "cpi", "pop", "rate", "supply", "cool"]
 LABEL = {
     "gdp": "GDP growth",
@@ -42,7 +44,8 @@ LABEL = {
     "cool": "Property taxes and cooling measures",
 }
 TREND_LABEL = "Prices catching up with incomes, and recent momentum"
-HORIZONS_Q = {1: 4, 3: 12, 5: 20, 10: 40}
+HORIZONS_Q = {y: 4 * y for y in HORIZONS}  # in quarters
+BACKTEST_FROM = "2005Q1"  # the first quarter a back-test forecast is made from
 START = "1995Q1"
 # Effects set by assumption, in log points a quarter:
 #   rate   : per percentage point change in the 1-year T-bill yield over the past year
@@ -175,7 +178,7 @@ def real_time_path(hist: pd.DataFrame, n_q: int) -> dict:
     }
 
 
-def backtest(frame: pd.DataFrame, first_origin: str = "2005Q1") -> dict:
+def backtest(frame: pd.DataFrame, first_origin: str = BACKTEST_FROM) -> dict:
     """Refit at each past quarter and forecast (a) in real time and (b) with the economy that actually followed.
     Compared with two simple forecasts: no change, and prices growing at their average rate since 1995."""
     idx = list(frame.index)

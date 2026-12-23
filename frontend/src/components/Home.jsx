@@ -1,25 +1,25 @@
 import { MiniTimeline, BlockArt, NoteArt } from './art'
 import { useHomeData } from '../useHomeData'
 import { FactorBars, HdbArt } from './ui'
-import { NOTES } from '../notes'
-import { FEATURE_GROUPS } from '../features'
+import { buildNotes } from '../notes'
+import { featureGroups } from '../features'
 import Pricing from './Pricing'
-import { sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
+import { site, count, listOf, sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
 
 const BLUE = 'var(--blue)', CORAL = 'var(--dn)'
 
 // Each row reflects the market research in Section 4 of the requirement specification.
-const COMPARE = [
+const compareRows = () => [
   ['One figure, or a range for the whole town', 'A price for your flat, with a 90% range'],
   ['Reasons described in general terms, if at all', 'What each feature adds or takes away, in dollars'],
-  ['Today’s value only', 'Predictions 1, 3, 5 and 10 years ahead'],
-  ['No view of how the economy could change it', 'Six economic scenarios to compare'],
+  ['Today’s value only', `Predictions ${listOf(site.horizons)} years ahead`],
+  ['No view of how the economy could change it', `${site.scenarios.length} economic scenarios to compare`],
   ['A valuation that leads to a seller’s agent', 'No agent and no sales calls, just your own estimate'],
   ['The same page for everyone', 'A dashboard built around what you are looking for'],
 ]
 
-const SOURCES = [
-  ['HDB', 'Resale prices from 2017 and the Resale Price Index'],
+const sourceRows = () => [
+  ['HDB', `Resale prices from ${site.model.data_period.start.slice(0, 4)} and the Resale Price Index`],
   ['data.gov.sg', 'Flats completed each year and planning areas'],
   ['URA', 'Master Plan 2025 rail station locations'],
   ['SingStat', 'One-year Treasury bill yields, from MAS'],
@@ -32,7 +32,10 @@ export default function Home({ meta }) {
   const base = ex?.future[0], alt = ex?.future[1]
   const bt = meta.model.outlook.backtest
   const u = ex?.inputs_used
-  const [featured, ...others] = NOTES
+  const [featured, ...others] = buildNotes(ex)
+  const COMPARE = compareRows(), SOURCES = sourceRows()
+  const farthest = Math.max(...meta.horizons)
+  const mid = bt['5'] ? '5' : Object.keys(bt).at(-1)
 
   return (
     <div className="home">
@@ -40,12 +43,12 @@ export default function Home({ meta }) {
       <section className="h-hero h-wrap">
         <div className="h-hero-text">
           <h1 className="h-h1">What your HDB flat is worth today,<br /> and in ten years</h1>
-          <p className="h-lede">Check any HDB flat by its block or postal code. We estimate today’s resale price from {meta.model.data_period.sales.toLocaleString('en-SG')} recorded sales, then project it 1, 3, 5 and 10 years ahead under the economic outlook you choose.</p>
+          <p className="h-lede">Check any HDB flat by its block or postal code. We estimate today’s resale price from {count(meta.model.data_period.sales)} recorded sales, then project it {listOf(meta.horizons)} years ahead under the economic outlook you choose.</p>
           <div className="h-ctas">
             <a className="pill primary lg" href="#/signup">Create a free account</a>
             <a className="pill line lg" href="#/features">See every feature</a>
           </div>
-          <p className="h-trust" style={{ margin: '14px 0 0' }}>Free for good: today’s price, 3-year predictions, extra details about your flat and a dashboard of your own. Premium looks out to 10 years.</p>
+          <p className="h-trust" style={{ margin: '14px 0 0' }}>Free for good: today’s price, {Math.max(...meta.free_horizons)}-year predictions, extra details about your flat and a dashboard of your own. Premium looks out to {farthest} years.</p>
           <div className="h-second">
             <a className="h-link" href="#/notes/testing">How predictions are made</a>
             <span className="h-trust">Built on HDB resale records and the HDB Resale Price Index, with economic data from SingStat and MAS.</span>
@@ -75,9 +78,9 @@ export default function Home({ meta }) {
 
       <section className="h-wrap">
         <div className="h-figures">
-          <div><b>{(meta.model.metrics.mape * 100).toFixed(1)}%</b><span>typical error on today’s price, tested on {meta.model.metrics.test_sales.toLocaleString('en-SG')} unseen sales</span></div>
-          <div><b>{bt['5'].mean_abs_error_pct}%</b><span>typical error of 5‑year market forecasts since 2005, against {bt['5'].average_growth_mean_abs_error_pct}% for long-run average growth</span></div>
-          <div><b>51</b><span>new MRT stations since 2022, each counted from its opening date</span></div>
+          <div><b>{(meta.model.metrics.mape * 100).toFixed(1)}%</b><span>typical error on today’s price, tested on {count(meta.model.metrics.test_sales)} unseen sales</span></div>
+          <div><b>{bt[mid].mean_abs_error_pct}%</b><span>typical error of {mid}‑year market forecasts since {meta.model.outlook.backtest_from.slice(0, 4)}, against {bt[mid].average_growth_mean_abs_error_pct}% for long-run average growth</span></div>
+          <div><b>{meta.stations.total}</b><span>new and announced MRT stations since {meta.stations.after.slice(0, 4)}, each counted from its opening date</span></div>
           <div><b>{meta.scenarios.length}</b><span>economic scenarios, from higher interest rates to more new flats</span></div>
         </div>
       </section>
@@ -89,7 +92,7 @@ export default function Home({ meta }) {
           <a className="h-link" href="#/features">All features and plans</a>
         </div>
         <div className="lf-grid">
-          {FEATURE_GROUPS.map((g) => (
+          {featureGroups().map((g) => (
             <a key={g.id} className="lf-card" href="#/features">
               <i className={`field-${g.field}`} aria-hidden="true" />
               <h3>{g.title}</h3>
@@ -135,7 +138,7 @@ export default function Home({ meta }) {
           </div>
           <div className="h-ftext">
             <h3>Today’s price, with the reasons</h3>
-            <p>The valuation model learned from every HDB resale since 2017. For each flat it shows a price, a range that held for {Math.round(meta.model.metrics.interval_observed_coverage * 100)}% of recent sales, and how much each feature adds or takes away, from remaining lease to distance to the MRT.</p>
+            <p>The valuation model learned from every HDB resale since {meta.model.data_period.start.slice(0, 4)}. For each flat it shows a price, a range that held for {Math.round(meta.model.metrics.interval_observed_coverage * 100)}% of recent sales, and how much each feature adds or takes away, from remaining lease to distance to the MRT.</p>
             <a className="h-link" href="#/features">What the estimate includes</a>
           </div>
         </div>
@@ -146,7 +149,7 @@ export default function Home({ meta }) {
           <div className="h-ftext">
             <h3>Ten years ahead, under the economy you pick</h3>
             <p>Prices follow household incomes over the long run, and move with population, interest rates, new supply and cooling measures along the way. Compare the baseline with higher rates, a slowdown or stronger growth, and see which factor moves the price most.</p>
-            <a className="h-link" href="#/features">Scenarios and the 10-year view</a>
+            <a className="h-link" href="#/features">Scenarios and the {farthest}-year view</a>
           </div>
         </div>
         <div className="h-feature">

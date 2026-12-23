@@ -71,7 +71,7 @@ def make_updater(tmp: Path, sales: pd.DataFrame, rpi: pd.DataFrame, mape: float)
     def prepare(r, o):  # stand-in for the real pipeline: reuse the live processed files
         shutil.copytree(proc, o, dirs_exist_ok=True)
 
-    def train(p, a, publish, version):  # stand-in trainer: a candidate with the given error
+    def train(p, a, publish, version, raw=None):  # stand-in trainer: a candidate with the given error
         (a / version).mkdir()
         (a / version / "bundle.json").write_text("{}")
         return version, {"mape": mape, "test_period": "Jul 2023 – Mar 2024"}

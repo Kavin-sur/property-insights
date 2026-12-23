@@ -27,9 +27,10 @@ from sklearn.metrics import mean_absolute_error, r2_score
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.features import CATEGORICAL, FEATURES, as_frame  # noqa: E402
+from app import mrt_effect  # noqa: E402
+from app.features import CATEGORICAL, FEATURES, as_frame, load_amenities  # noqa: E402
 
-PROC, ART = ROOT / "data" / "processed", ROOT / "artifacts"
+PROC, ART, RAW = ROOT / "data" / "processed", ROOT / "artifacts", ROOT / "data" / "raw"
 CONFIDENCE = 0.90
 PARAMS = {
     "n_estimators": 1500,
@@ -56,7 +57,9 @@ def splits(tx: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return tx[tx.month < cal_from], tx[(tx.month >= cal_from) & (tx.month < test_from)], tx[tx.month >= test_from]
 
 
-def main(proc: Path = PROC, art: Path = ART, publish: bool = True, version: str | None = None) -> tuple[str, dict]:
+def main(
+    proc: Path = PROC, art: Path = ART, publish: bool = True, version: str | None = None, raw: Path = RAW
+) -> tuple[str, dict]:
     """Train a valuation model into art/<version>. publish=False leaves the live pointer (ACTIVE) unchanged, so the
     automatic update can check the new model before it is used."""
     tx = pd.read_pickle(proc / "transactions.pkl")
@@ -126,6 +129,8 @@ def main(proc: Path = PROC, art: Path = ART, publish: bool = True, version: str 
             "test": [f"{te.month.min():%Y-%m}", f"{te.month.max():%Y-%m}"],
         },
         "metrics": metrics,
+        # measured on the recorded sales; added to future prices when an announced station opens
+        "new_mrt": mrt_effect.measure(tx, load_amenities(raw), lambda d: model.predict(X(d))),
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out / "bundle.json").write_text(json.dumps(bundle, indent=2))

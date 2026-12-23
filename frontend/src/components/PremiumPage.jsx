@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import { subscribe, cancelSubscription, resumeSubscription, getPayments, dateLabel } from '../api'
-import { ALL_FEATURES } from '../features'
+import { site, listOf, subscribe, cancelSubscription, resumeSubscription, getPayments, dateLabel } from '../api'
+import { allFeatures } from '../features'
 
 // From the shared feature list, so this page matches the features page and the server.
-const FREE = ['Today’s price with its range and reasons', 'Extra property details', '1 and 3-year predictions (baseline)', 'Your dashboard, saved predictions and the national outlook']
-const PREMIUM = ['Everything in Free', ...ALL_FEATURES.filter((f) => f.plan !== 'free').map((f) => (f.plan === 'partial' ? `${f.name}: ${f.premium.toLowerCase()}` : f.name))]
+const freeList = () => ['Today’s price with its range and reasons', 'Extra property details', `${listOf(site.free_horizons)}-year predictions (baseline)`, 'Your dashboard, saved predictions and the national outlook']
+const premiumList = () => ['Everything in Free', ...allFeatures().filter((f) => f.plan !== 'free').map((f) => (f.plan === 'partial' ? `${f.name}: ${f.premium.toLowerCase()}` : f.name))]
 // Test mode only: how the simulated payment turns out, so a failed payment can be tried too
 const SCENARIOS = [['succeed', 'Goes through'], ['decline', 'Is declined'], ['error', 'Gets no answer from the payment service']]
 const FAILED = { decline: 'Declined', error: 'No answer' }
-const PERIOD_DAYS = 30
 
 function Payments({ version }) {
   const [rows, setRows] = useState([])
@@ -29,7 +28,7 @@ function Subscribe({ price, onChanged, onTried }) {
   const [scenario, setScenario] = useState('succeed')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
-  const [renews] = useState(() => new Date(Date.now() + PERIOD_DAYS * 86400000).toISOString())
+  const [renews] = useState(() => new Date(Date.now() + site.premium_period_days * 86400000).toISOString())
   const pay = async (e) => {
     e.preventDefault()
     setBusy(true); setErr(null)
@@ -40,7 +39,7 @@ function Subscribe({ price, onChanged, onTried }) {
       <h2 className="sec">Your order</h2>
       <dl className="order">
         <div><dt>Premium, monthly</dt><dd>{price}</dd></div>
-        <div><dt>Renews</dt><dd>{dateLabel(renews)}, then every {PERIOD_DAYS} days</dd></div>
+        <div><dt>Renews</dt><dd>{dateLabel(renews)}, then every {site.premium_period_days} days</dd></div>
         <div className="total"><dt>Due today</dt><dd>{price}</dd></div>
       </dl>
       <div className="testmode">
@@ -78,7 +77,7 @@ function Manage({ user, onChanged }) {
       ) : (
         <p>Premium is active. It renews on <b>{dateLabel(user.plan_renews_at)}</b>.</p>
       )}
-      <p className="muted">Predictions you saved on the Free plan gain the 5 and 10-year prices and the economic factors the next time you open them. Their saved figures stay the same.</p>
+      <p className="muted">Predictions you saved on the Free plan gain the {listOf(site.premium_horizons)}-year prices and the economic factors the next time you open them. Their saved figures stay the same.</p>
       {err && <p className="err" role="alert">{err}</p>}
       {user.plan_ends_at ? (
         <>
@@ -114,12 +113,12 @@ export default function PremiumPage({ user, meta, onChanged }) {
         <section className="plan-card">
           <h2 className="serif">Registered</h2>
           <p className="price">S$0<span> free</span></p>
-          <ul className="ticks">{FREE.map((f) => <li key={f}>{f}</li>)}</ul>
+          <ul className="ticks">{freeList().map((f) => <li key={f}>{f}</li>)}</ul>
         </section>
         <section className="plan-card field-coral">
           <h2 className="serif">Premium</h2>
           <p className="price">{price}<span> a month</span></p>
-          <ul className="ticks">{PREMIUM.map((f) => <li key={f}>{f}</li>)}</ul>
+          <ul className="ticks">{premiumList().map((f) => <li key={f}>{f}</li>)}</ul>
           <p className="small" style={{ margin: 0 }}>Cancel any time. Premium continues to the end of the month you paid for.</p>
         </section>
         <section className="paybox">

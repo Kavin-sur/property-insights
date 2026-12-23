@@ -45,7 +45,14 @@ async function request(path, options) {
 const qs = (params) => new URLSearchParams(params.flatMap(([k, v]) => (v === undefined || v === null || v === '' ? [] : [[k, v]]))).toString()
 
 // ---------------------------------------------------------------- predictions
-export const getMeta = () => request('/api/meta')
+// Settings and model facts from the server (/api/meta), filled once before any page is drawn. Figures on the pages are
+// read from here, never typed in, so they follow the live models, the data and the server's settings.
+export const site = {}
+export const getMeta = () => request('/api/meta').then((m) => {
+  Object.assign(site, m)
+  Object.assign(CHOICE_LABELS.budget_range, m.profile_choices.budget_labels)
+  return m
+})
 export const searchAddresses = (q, signal) => request(`/api/addresses?q=${encodeURIComponent(q)}`, { signal })
 export const getBlock = (address, signal) => request(`/api/blocks/${encodeURIComponent(address)}`, { signal })
 export const getOutlook = (scenario) => request(`/api/outlook?scenario=${encodeURIComponent(scenario)}`)
@@ -118,6 +125,10 @@ export const sgd = (n) => 'S$' + Math.round(n).toLocaleString('en-SG')
 export const sgdK = (n) => 'S$' + Math.round(n / 1000).toLocaleString('en-SG') + 'k'
 export const signed = (n) => (n >= 0 ? '+' : '−') + sgd(Math.abs(n))
 export const pct = (n, d = 1) => `${(n * 100).toFixed(d)}%`
+export const count = (n) => n.toLocaleString('en-SG')
+// [1, 3, 5, 10] -> '1, 3, 5 and 10'
+export const listOf = (xs) => (xs.length < 2 ? String(xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+export const monthLabel = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-SG', { month: 'long', year: 'numeric' })
 export const titleCase = (s) => s.toLowerCase().replace(/\b(\d*)([a-z])/g, (_, n, c) => n + c.toUpperCase()).replace(/(['’])S\b/g, '$1s')
 export const flatLabel = (t) => titleCase(t).replace(' Room', '-room')
 export const storeyLabel = (r) => r.split(' TO ').map(Number).join(' to ')
@@ -129,6 +140,6 @@ export const CHOICE_LABELS = {
   marital_status: { single: 'Single', engaged: 'Engaged', married: 'Married', divorced: 'Divorced', widowed: 'Widowed' },
   gender: { female: 'Female', male: 'Male', other: 'Other', prefer_not_to_say: 'Prefer not to say' },
   intent: { buying: 'Buying a flat', selling: 'Selling a flat', investing: 'Investing', exploring: 'Just exploring' },
-  budget_range: { under_400k: 'Under S$400k', '400k_600k': 'S$400k to S$600k', '600k_800k': 'S$600k to S$800k', '800k_1m': 'S$800k to S$1m', over_1m: 'Over S$1m', not_sure: 'Not sure yet' },
+  budget_range: { not_sure: 'Not sure yet' }, // the bands come from the server,
   household_size: { 1: '1 person', 2: '2 people', 3: '3 people', 4: '4 people', '5+': '5 or more' },
 }

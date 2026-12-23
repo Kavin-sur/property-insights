@@ -318,7 +318,7 @@ class Updater:
         publish_val = None
         if not new_sales.empty:
             prepare(s_raw, s_proc)
-            cand, metrics = train_val(s_proc, s_art, publish=False, version=f"val-hdb-{stamp}")
+            cand, metrics = train_val(s_proc, s_art, publish=False, version=f"val-hdb-{stamp}", raw=s_raw)
             tx = pd.read_pickle(s_proc / "transactions.pkl")
             test_from = tx.month.max() - pd.DateOffset(months=8)
             live = self._score_live_on(s_proc, test_from)

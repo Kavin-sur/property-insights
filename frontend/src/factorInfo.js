@@ -1,3 +1,5 @@
+import { site } from './api'
+
 // Short, plain explanations shown by the (i) icon next to each factor: what it means and how it moves the price.
 // Today's factors are looked up by name; the steps to a future price by their key.
 const INFO = {
@@ -16,7 +18,6 @@ const INFO = {
   market: 'How much HDB resale prices as a whole are expected to rise or fall, based on incomes, interest rates, supply and other economic factors.',
   ageing: 'Every year the flat has one year less of its lease, which lowers its value a little.',
   details: 'Renovations and new fittings count less as they age. Each one wears off evenly over its useful life, from the year it was done.',
-  new_mrt: 'A new MRT station opening nearby. When stations opened in 2019 to 2022, nearby flats gained about 2.1%, so it is added from the opening date.',
   gdp: 'How fast the economy grows. Faster growth raises incomes, which pushes prices up.',
   cpi: 'How fast prices in general rise. Higher inflation lifts incomes and property prices in dollar terms.',
   pop: 'How fast the population grows. More people means more demand for homes, which pushes prices up.',
@@ -26,4 +27,6 @@ const INFO = {
   trend: 'Prices tend to move back in line with incomes over time, and recent rises or falls carry on for a while.',
 }
 
-export const factorInfo = (f) => INFO[f.key] || INFO[f.name] || null
+const newMrt = () => `A new MRT station opening nearby. Flats near past openings gained about ${site.model.new_mrt.check.observed_pct}%, so it is added from the opening date.`
+
+export const factorInfo = (f) => (f.key === 'new_mrt' ? newMrt() : null) || INFO[f.key] || INFO[f.name] || null

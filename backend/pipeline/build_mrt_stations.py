@@ -23,7 +23,7 @@ import pandas as pd
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
-TODAY = pd.Timestamp("2026-12-10")
+TODAY = pd.Timestamp.now().normalize()
 
 # stage: (opening date, source, line, stations)
 STAGES = {
