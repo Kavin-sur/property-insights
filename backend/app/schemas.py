@@ -42,6 +42,28 @@ class PredictionRequest(EstimateRequest):
     )
 
 
+# ---------------------------------------------------------------- my properties
+class PropertyCreate(BaseModel):
+    """Keep the flat of a prediction (USER_PROPERTY)."""
+
+    prediction_id: str = Field(min_length=1, max_length=64)
+    purpose: Literal["own", "considering"]
+    name: str | None = Field(default=None, max_length=80)
+    asking_price: float | None = Field(default=None, ge=50_000, le=5_000_000)
+
+
+class PropertyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    purpose: Literal["own", "considering"] | None = None
+    asking_price: float | None = Field(default=None, ge=50_000, le=5_000_000)
+
+
+class PropertyPredict(BaseModel):
+    """Predict again. Without `inputs` the stored details are used as they are; the address never changes."""
+
+    inputs: PredictionRequest | None = None
+
+
 # ---------------------------------------------------------------- accounts
 class Profile(BaseModel):
     """Sign-up profile (USER_PROFILE). Each value is checked against its list of choices."""

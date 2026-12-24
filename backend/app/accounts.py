@@ -671,6 +671,7 @@ class AccountStore:
                 "DELETE FROM prediction_detail WHERE prediction_id IN (SELECT prediction_id FROM prediction WHERE user_id = ?)",
                 "DELETE FROM future_prediction WHERE prediction_id IN (SELECT prediction_id FROM prediction WHERE user_id = ?)",
                 "DELETE FROM prediction WHERE user_id = ?",
+                "DELETE FROM user_property WHERE user_id = ?",
                 "DELETE FROM user_profile WHERE user_id = ?",
                 "DELETE FROM user_session WHERE user_id = ?",
                 "DELETE FROM email_code WHERE email = (SELECT email FROM app_user WHERE user_id = ?)",

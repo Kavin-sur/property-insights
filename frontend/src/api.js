@@ -59,6 +59,14 @@ export const getOutlook = (scenario) => request(`/api/outlook?scenario=${encodeU
 export const getScenarios = () => request('/api/scenarios')
 export const getExample = () => request('/api/example')
 export const createPrediction = (payload) => request('/api/predictions', { method: 'POST', json: payload })
+export const listProperties = () => request('/api/properties')
+const propUrl = (id, act = '') => `/api/properties/${encodeURIComponent(id)}${act}`
+export const addProperty = (body) => request('/api/properties', { method: 'POST', json: body })
+export const getProperty = (id) => request(propUrl(id))
+export const updateProperty = (id, changes) => request(propUrl(id), { method: 'PATCH', json: changes })
+export const predictProperty = (id, inputs) => request(propUrl(id, '/predict'), { method: 'POST', json: inputs ? { inputs } : {} })
+export const removeProperty = (id) => request(propUrl(id), { method: 'DELETE' })
+export const comparableFlats = () => request('/api/compare/flats')
 export const getPrediction = (id) => request(`/api/predictions/${encodeURIComponent(id)}`)
 
 // Fetches the PDF and hands it to the browser as a download.

@@ -38,8 +38,9 @@ function detailBars(d) {
   return items
 }
 
-export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onNew, onAddDetails, onRepredict, onOutlook, onUpgrade, onSave, onReport }) {
+export default function ResultView({ result, plan, horizon, setHorizon, onEdit, onNew, onAddDetails, onRepredict, onOutlook, onUpgrade, onSave, onReport, onKeep }) {
   const [working, setWorking] = useState(null) // 'save' or 'report' while its request runs
+  const [keeping, setKeeping] = useState(false) // choosing why to keep the flat
   const during = (name, fn) => async () => { setWorking(name); try { await fn() } finally { setWorking(null) } }
   const today = result.estimated_price
   const base = result.future[0]
@@ -106,11 +107,21 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
             <button className="pill primary" onClick={during('save', onSave)} disabled={!!result.saved_at || working === 'save'} aria-describedby="save-help">
               {result.saved_at ? <><CheckIcon /> Saved</> : 'Save prediction'}
             </button>
-            <button className="pill dark" onClick={onOutlook}>Compare economic scenarios</button>
+            {result.property_id
+              ? <a className="pill dark" href={`#/properties/${result.property_id}`}>Open in My properties</a>
+              : <button className="pill dark" aria-expanded={keeping} onClick={() => setKeeping(!keeping)}>Add to My properties</button>}
+            <button className="pill line" onClick={onOutlook}>Compare economic scenarios</button>
             <button className="pill line" onClick={during('report', onReport)} disabled={working === 'report'}>{working === 'report' && <span className="loading" />}Download report (PDF){!premium && <> <span className="lock"><LockIcon /> Premium</span></>}</button>
             <button className="pill line" onClick={onEdit}>Change the details</button>
             <button className="pill line" onClick={onNew}>Predict another flat</button>
           </div>
+          {keeping && !result.property_id && (
+            <div className="keep-box">
+              <span>Is this flat yours?</span>
+              <button className="pill sm dark" disabled={working === 'keep'} onClick={during('keep', () => onKeep('own'))}>I own it</button>
+              <button className="pill sm dark" disabled={working === 'keep'} onClick={during('keep', () => onKeep('considering'))}>I’m considering it</button>
+            </div>
+          )}
           <p className="small" id="save-help" style={{ margin: '10px 0 0', color: '#2b2b28' }}>
             {result.saved_at ? 'Saved to your account. Reopen it any time from Saved.' : 'Saving keeps these exact figures in your account.'}
           </p>
@@ -152,7 +163,7 @@ export default function ResultView({ result, plan, horizon, setHorizon, onEdit, 
               <p className="lab" style={{ margin: '18px 0 8px' }}>Your extra details</p>
               <FactorBars items={detailBars(det)} details={false} round />
               <div className="sumline"><span>This flat today, with your details</span><b>{sgd(today)}</b></div>
-              <p className="small" style={{ margin: '6px 0 0' }}>The model learns from sale records, which do not include renovations or fittings. These adjustments are set by our team and shown separately so you can see their effect. <button className="linkbtn" onClick={onAddDetails}>Change extra details</button></p>
+              <p className="small" style={{ margin: '6px 0 0' }}>The model learns from sale records, which do not include renovations or fittings. These adjustments are our team’s assumptions, and the accuracy figures on this page were tested without them. <button className="linkbtn" onClick={onAddDetails}>Change extra details</button></p>
             </>
           ) : (
             <>

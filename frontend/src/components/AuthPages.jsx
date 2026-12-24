@@ -320,7 +320,7 @@ export function TermsPage() {
       <ul>
         <li><b>Email address</b>: to sign you in, send codes and tell you about changes to your account.</li>
         <li><b>Profile answers</b>: age range, marital status, household size, goal, budget, towns and flat types choose what your dashboard shows. Gender is only counted in anonymous totals.</li>
-        <li><b>Flats you check</b>: the details you enter, including extra details, and the results, so you can reopen and compare them.</li>
+        <li><b>Flats you check</b>: the details you enter, including extra details, and the results, so you can reopen and compare them, and the flats you keep in My properties with any asking price.</li>
       </ul>
       <p>We do not sell your data or share it with agents. Our administrators can view and correct your account details, profile answers and predictions when they support you. They can never see your password.</p>
       <h2 className="h-h2">Your choices</h2>

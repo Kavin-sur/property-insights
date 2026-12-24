@@ -298,10 +298,9 @@ function Updates() {
   return (
     <>
       <p className="muted" style={{ marginTop: 0, maxWidth: 820 }}>
-        New data reaches the models automatically, so nobody has to retrain them by hand. {u.schedule.schedule}, the server downloads new HDB resale sales and Resale Price Index figures from data.gov.sg, retrains, and tests the new models on the most recent sales.
-        A new model goes live only if it is at least as accurate as the one in use. This page shows what happened; there is nothing to approve.
+        At {u.schedule.schedule}, new HDB sales and price index figures are downloaded from data.gov.sg and the models are retrained and tested. A new model goes live only if it is at least as accurate as the one in use.
       </p>
-      <div className="tiles">
+      <div className="tiles" style={{ marginTop: 24 }}>
         <div><b>{u.schedule.enabled ? when(u.schedule.next_run) : 'Off'}</b><span>Next run</span></div>
         <div><b>{v.model_id}</b><span>Valuation model, {v.mape_pct}% typical error</span></div>
         <div><b>{m.model_id}</b><span>Market outlook model, data to {m.data.split(' to ')[1]}</span></div>

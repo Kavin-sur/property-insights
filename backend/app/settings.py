@@ -36,6 +36,23 @@ BUDGETS = [
 ]
 
 
+# buying costs used by the offer check. Rates checked on 24 Dec 2026; update them here when the rules change.
+STAMP_DUTY_BANDS = [  # Buyer's Stamp Duty for homes, from 15 Feb 2023: (slice of the price, rate)
+    (180_000, 0.01),
+    (180_000, 0.02),
+    (640_000, 0.03),
+    (500_000, 0.04),
+    (1_500_000, 0.05),
+    (float("inf"), 0.06),
+]
+LOAN_LIMIT = 0.75  # most a housing loan can cover, of the lower of the price and HDB's value
+BUYING_SOURCES = {
+    "stamp_duty": "https://www.iras.gov.sg/quick-links/tax-rates/stamp-duty",
+    "loan": "https://www.hdb.gov.sg/residential/buying-a-flat/buying-procedure-for-resale-flats/plan-source-and-contract"
+    "/mode-of-financing",
+}
+
+
 def years_text(years: list[int]) -> str:
     """[5, 10] -> '5 and 10'"""
     y = [str(v) for v in years]

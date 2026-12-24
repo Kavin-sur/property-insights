@@ -4,7 +4,7 @@ import { FactorBars, HdbArt } from './ui'
 import { buildNotes } from '../notes'
 import { featureGroups } from '../features'
 import Pricing from './Pricing'
-import { site, count, listOf, sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
+import { monthLabel, site, count, listOf, sgd, sgdK, titleCase, flatLabel, storeyLabel } from '../api'
 
 const BLUE = 'var(--blue)', CORAL = 'var(--dn)'
 
@@ -69,7 +69,7 @@ export default function Home({ meta }) {
                 <div className="h-hz">
                   {base.horizons.map((h) => <div key={h.years}><span className="k">{h.years} {h.years === 1 ? 'year' : 'years'}</span><b>{sgdK(h.predicted_price)}</b></div>)}
                 </div>
-                <p className="h-note">Baseline outlook. The shaded 90% range widens the further ahead it looks.</p>
+                <p className="h-note">A real flat, at {ex.market_level.label} prices. Learned from HDB sales up to {monthLabel(meta.model.data_period.end)} (data.gov.sg).</p>
               </div>
             ) : <div className="h-card h-wait"><span className="loading" /> Loading the example</div>}
           </figure>

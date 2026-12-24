@@ -51,6 +51,7 @@ from .dashboard import Dashboard
 from .details import MAX_OPTION_PCT, TOTAL_CAP_PCT, CategoryStore, DetailProblem
 from .estimator import Estimator, ValidationProblem
 from .insights import TownStats
+from .properties import PropertyStore, offer_check
 from .report import build_report
 from .schemas import (
     AdminUserDelete,
@@ -65,6 +66,9 @@ from .schemas import (
     PasswordChange,
     PredictionRequest,
     ProfileUpdate,
+    PropertyCreate,
+    PropertyPredict,
+    PropertyUpdate,
     ResetPassword,
     SaveRequest,
     SignupComplete,
@@ -88,6 +92,7 @@ dashboard = Dashboard(towns)
 _conn, _lock = open_db(Path(os.environ.get("APP_DB", ROOT / "data" / "app.sqlite3")))
 accounts = AccountStore(_conn, _lock)  # first: the other tables reference app_user
 store = PredictionStore(_conn, _lock)
+properties = PropertyStore(store._conn, store._lock)
 categories = CategoryStore(_conn, _lock)
 updater = Updater(_conn, _lock)
 _model_lock = threading.Lock()
@@ -416,7 +421,8 @@ def get_dashboard(user: dict = Depends(require_user)):
         "locked": [] if premium else [5, 10],
     }
     saved = store.list_saved(user["user_id"])
-    return dashboard.build(user, saved, market, premium, store.count_for(user["user_id"]))
+    built = dashboard.build(user, saved, market, premium, store.count_for(user["user_id"]))
+    return built | {"properties": properties.list(user["user_id"])}
 
 
 # ------------------------------------------------------------------ for signed-in users: addresses and outlook
@@ -480,8 +486,7 @@ def compute(req: PredictionRequest, scen: list[str], premium: bool) -> tuple[dic
     return result, items
 
 
-@app.post("/api/predictions")
-def create_prediction(req: PredictionRequest, user: dict = Depends(require_user)):
+def predict_and_store(req: PredictionRequest, user: dict) -> dict:
     premium = is_premium(user)
     check_scenario(req.scenario, premium)
     scen = [estimator.outlook.baseline] + ([req.scenario] if req.scenario != estimator.outlook.baseline else [])
@@ -489,7 +494,12 @@ def create_prediction(req: PredictionRequest, user: dict = Depends(require_user)
     result["prediction_id"] = store.new_id()
     store.save(result, req.model_dump(), user["user_id"])
     categories.record(result["prediction_id"], items)
-    return result | {"saved_at": None, "label": None}
+    return result
+
+
+@app.post("/api/predictions")
+def create_prediction(req: PredictionRequest, user: dict = Depends(require_user)):
+    return predict_and_store(req, user) | {"saved_at": None, "label": None, "property_id": None}
 
 
 def load_prediction(prediction_id: str, user: dict) -> dict | None:
@@ -516,7 +526,7 @@ def get_prediction(prediction_id: str, user: dict = Depends(require_user)):
     snap = load_prediction(prediction_id, user)
     if snap is None:  # same answer whether it does not exist or belongs to someone else
         raise HTTPException(status_code=404, detail="Prediction not found.")
-    return snap
+    return snap | {"property_id": properties.of_prediction(prediction_id)}
 
 
 @app.get("/api/predictions/{prediction_id}/report.pdf")
@@ -583,6 +593,68 @@ def delete_saved(prediction_id: str, user: dict = Depends(require_user)):
     return Response(status_code=204)
 
 
+# ------------------------------------------------------------------ my properties
+def property_page(property_id: str, user: dict) -> dict:
+    p = properties.get(property_id, user["user_id"])
+    hist = properties.history(property_id, user["user_id"])
+    latest = load_prediction(hist[0]["prediction_id"], user) if hist else None
+    profile = user.get("profile") or {}
+    return p | {
+        "history": hist,
+        "latest": latest,
+        "offer": offer_check(p["asking_price"], latest, profile.get("budget_range"))
+        if latest and p["asking_price"] and p["purpose"] == "considering"
+        else None,
+    }
+
+
+@app.get("/api/properties")
+def list_properties(user: dict = Depends(require_user)):
+    return properties.list(user["user_id"])
+
+
+@app.post("/api/properties", status_code=201)
+def add_property(body: PropertyCreate, user: dict = Depends(require_user)):
+    name = " ".join(body.name.split()) if body.name else None
+    pid = properties.create(user["user_id"], body.prediction_id, body.purpose, name, body.asking_price)
+    return property_page(pid, user)
+
+
+@app.get("/api/properties/{property_id}")
+def get_property(property_id: str, user: dict = Depends(require_user)):
+    return property_page(property_id, user)
+
+
+@app.patch("/api/properties/{property_id}")
+def update_property(property_id: str, body: PropertyUpdate, user: dict = Depends(require_user)):
+    """Rename, switch between owned and considering, or set the asking price (null clears it)."""
+    changes = body.model_dump(exclude_unset=True)
+    if "name" in changes:
+        changes["name"] = " ".join((changes["name"] or "").split())
+    if any(k in changes and not changes[k] for k in ("name", "purpose")):
+        raise ValidationProblem("invalid_name", "Enter a name.", "name")
+    properties.update(property_id, user["user_id"], changes)
+    return property_page(property_id, user)
+
+
+@app.post("/api/properties/{property_id}/predict")
+def predict_property(property_id: str, body: PropertyPredict, user: dict = Depends(require_user)):
+    """A fresh prediction for a kept flat, with its stored or edited details. Earlier results stay as they are."""
+    p = properties.get(property_id, user["user_id"])
+    given = body.inputs.model_dump() if body.inputs else p["inputs"]
+    req = PredictionRequest(**(given | {"address": p["inputs"]["address"], "scenario": estimator.outlook.baseline}))
+    result = predict_and_store(req, user)
+    properties.add_result(property_id, user["user_id"], result["prediction_id"], req.model_dump(exclude={"scenario"}))
+    return property_page(property_id, user)
+
+
+@app.delete("/api/properties/{property_id}", status_code=204)
+def remove_property(property_id: str, user: dict = Depends(require_user)):
+    """Takes the flat off the list. Its predictions stay in the account."""
+    properties.remove(property_id, user["user_id"])
+    return Response(status_code=204)
+
+
 # ------------------------------------------------------------------ comparison (Premium)
 @app.get("/api/towns")
 def town_options():
@@ -608,10 +680,20 @@ def compare_saved(id: list[str] = Query(min_length=2, max_length=3), user: dict 
     out = []
     for pid in id:
         snap = load_prediction(pid, user)
-        if snap is None or not snap.get("saved_at"):
+        kept = properties.of_prediction(pid)
+        if snap is None or not (snap.get("saved_at") or kept):
             raise HTTPException(status_code=404, detail="Saved prediction not found.")
-        out.append(summary(snap, pid, snap["saved_at"], snap["label"]))
+        name = properties.get(kept, user["user_id"])["name"] if kept else None
+        out.append(summary(snap, pid, snap["saved_at"], snap["label"] or name))
     return out
+
+
+@app.get("/api/compare/flats")
+def comparable_flats(user: dict = Depends(require_user)):
+    """What can be compared: the latest result of each property, then saved predictions of other flats."""
+    mine = [p["latest"] | {"label": p["name"]} for p in properties.list(user["user_id"]) if p["latest"]]
+    ids = {x["prediction_id"] for x in mine}
+    return mine + [s for s in store.list_saved(user["user_id"]) if s["prediction_id"] not in ids]
 
 
 # ------------------------------------------------------------------ admin

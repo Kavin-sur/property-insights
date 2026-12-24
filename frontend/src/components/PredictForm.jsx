@@ -20,7 +20,7 @@ function fitToBlock(block, prev) {
   return { flat_type: flatType, floor_area_sqm: area, storey_range: storey, flat_model: model }
 }
 
-export default function PredictForm({ meta, initial, prefill, busy, error, onSubmit, openDetails = false, plan = 'free' }) {
+export default function PredictForm({ meta, initial, prefill, busy, error, onSubmit, openDetails = false, plan = 'free', kept = null }) {
   const [text, setText] = useState(initial?.addressText || '')
   const [block, setBlock] = useState(initial?.block || null)
   const [blockErr, setBlockErr] = useState(null)
@@ -87,9 +87,10 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
   return (
     <div className="wf01">
       <form className="col-form" onSubmit={submit} noValidate>
-        <h1 className="serif d1">What will your flat<br />be worth?</h1>
-        <p className="lead">Today’s price and a prediction for {listOf(open)} years ahead, based on the flat itself and Singapore’s economy.</p>
+        {kept ? <h1 className="serif d1">Edit {kept.name}</h1> : <h1 className="serif d1">What will your flat<br />be worth?</h1>}
+        <p className="lead">{kept ? 'Update what has changed and get a new estimate. Earlier results stay as they are.' : <>Today’s price and a prediction for {listOf(open)} years ahead, based on the flat itself and Singapore’s economy.</>}</p>
 
+        {!kept && (
         <div className="field" style={{ marginTop: 40 }}>
           <span className="lab" id="pt-lab">Property type</span>
           <div className="seg" role="group" aria-labelledby="pt-lab">
@@ -99,10 +100,11 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
           </div>
           <p className="help">Condominium and landed homes need private transaction data, so they are not available yet.</p>
         </div>
+        )}
 
-        <div className="field">
-          <label htmlFor="address">Address or postal code</label>
-          <AddressInput value={text} onChange={onType} onSelect={pickAddress} error={blockErr || fieldErr('address')} />
+        <div className="field" style={kept ? { marginTop: 40 } : undefined}>
+          {kept ? <span className="lab">Address</span> : <label htmlFor="address">Address or postal code</label>}
+          {kept ? <p className="kept-addr">{text || titleCase(prefill)}</p> : <AddressInput value={text} onChange={onType} onSelect={pickAddress} error={blockErr || fieldErr('address')} />}
           {loadingBlock && <p className="help"><span className="loading" /> Looking up the block</p>}
           {(blockErr || fieldErr('address')) && <p className="help bad" role="alert">{blockErr || fieldErr('address')}</p>}
           {block && !loadingBlock && (
@@ -170,9 +172,9 @@ export default function PredictForm({ meta, initial, prefill, busy, error, onSub
 
         <div className="cta-row">
           <button className="pill primary lg" type="submit" disabled={!ready}>
-            {busy ? <><span className="loading" /> Predicting</> : 'Predict the price'}
+            {busy ? <><span className="loading" /> Predicting</> : kept ? 'Save and predict' : 'Predict the price'}
           </button>
-          {block && <button type="button" className="pill line lg" onClick={startAgain}>Clear the form</button>}
+          {kept ? <button type="button" className="pill line lg" onClick={kept.onCancel}>Cancel</button> : block && <button type="button" className="pill line lg" onClick={startAgain}>Clear the form</button>}
           <span className="muted">{!block ? 'Start with the address. The other fields follow the block.' : `${plan === 'premium' ? 'Today’s' : 'Free plan: today’s'} price plus ${listOf(open)} years.`}</span>
         </div>
       </form>

@@ -69,7 +69,7 @@ export default function ExtraDetails({ answers, setAnswers, open, setOpen, block
       {open && (
         <div id="xd-body" className="xd-body">
           <p className="muted" style={{ marginTop: 0 }}>
-            Add what applies to your flat and skip the rest. Each answer adjusts the estimate by the amount shown, up to {site.details.cap_pct}% in total.
+            Add what applies to your flat and skip the rest. Each answer adjusts the estimate by the amount shown, up to {site.details.cap_pct}% in total. The amounts are our team’s assumptions, not learned from sales.
           </p>
           {err && <p className="err" role="alert">{err}</p>}
           {!data && !err && <p><span className="loading" /> Loading</p>}

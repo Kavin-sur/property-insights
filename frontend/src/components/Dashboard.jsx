@@ -129,6 +129,23 @@ export default function Dashboard({ user, onAction, onOpenSaved }) {
         )}
 
         <section className="dash-sec">
+          <div className="h-head row"><h2 className="sec"><i className="dot" style={{ background: 'var(--mint)', outline: '1.5px solid #000' }} />My properties</h2>{d.properties.length > 0 && <a className="h-link" href="#/properties">All {d.properties.length}</a>}</div>
+          {d.properties.length === 0 ? <p className="muted">{d.intent === 'selling' ? 'Predict your flat, then add it here to follow its value.' : 'Keep a flat you own or may buy, and check offers against our estimate.'}</p> : (
+            <ul className="dash-saved">
+              {d.properties.slice(0, 3).map((x) => (
+                <li key={x.property_id}>
+                  <a className="ds-link" href={`#/properties/${x.property_id}`}>
+                    <b>{x.name}</b>
+                    <span className="small muted">{x.purpose === 'own' ? 'You own it' : 'Considering'}{x.asking_price ? `, asking ${sgdK(x.asking_price)}` : ''}</span>
+                  </a>
+                  {x.latest && <span className="r"><b>{sgdK(x.latest.estimated_price)}</b></span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="dash-sec">
           <div className="h-head row"><h2 className="sec"><i className="dot" style={{ background: 'var(--blush)' }} />Your saved predictions</h2>{d.saved_count > 0 && <a className="h-link" href="#/saved">All {d.saved_count}</a>}</div>
           {d.saved.length === 0 ? <p className="muted">Predictions you save appear here.</p> : (
             <ul className="dash-saved">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { site, getTowns, compareTowns, listSaved, compareSaved, sgd, sgdK, titleCase, flatLabel, storeyLabel, dateLabel } from '../api'
+import { site, getTowns, compareTowns, comparableFlats, compareSaved, sgd, sgdK, titleCase, flatLabel, storeyLabel, dateLabel } from '../api'
 
 // series colours: blue, coral and green, checked to stay distinct for colour-blind viewers
 const COLORS = ['var(--blue)', 'var(--alt)', '#1a9a74']
@@ -304,7 +304,7 @@ function SavedTab({ ids }) {
   const [rangeChoice, setRangeChoice] = useState(null)
 
   useEffect(() => {
-    listSaved().then((xs) => {
+    comparableFlats().then((xs) => {
       setItems(xs)
       setPicked((p) => (p.length >= 2 ? p : xs.slice(0, 2).map((x) => x.prediction_id)))
     }).catch((e) => setErr(e.message))
@@ -319,7 +319,7 @@ function SavedTab({ ids }) {
   if (items?.length < 2) {
     return (
       <div className="gate">
-        <p className="serif" style={{ margin: 0 }}>Save at least two predictions to compare them side by side.</p>
+        <p className="serif" style={{ margin: 0 }}>Save two predictions, or add two flats to My properties, to compare them side by side.</p>
         <a className="pill dark" href="#/predict">Predict a flat</a>
       </div>
     )
@@ -342,7 +342,7 @@ function SavedTab({ ids }) {
 
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>Choose two or three saved predictions.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Choose two or three flats.</p>
       <div className="chips" style={{ marginBottom: 26 }}>
         {items?.map((x) => (
           <button key={x.prediction_id} className="chip" aria-pressed={picked.includes(x.prediction_id)} onClick={() => toggle(x.prediction_id)}
@@ -399,7 +399,7 @@ function SavedTab({ ids }) {
                   </tr>
                 )
               })}
-              <tr><td>Saved</td>{rows.map((r) => <td key={r.prediction_id} className="r">{dateLabel(r.saved_at)}</td>)}{two && <td />}</tr>
+              <tr><td>Predicted on</td>{rows.map((r) => <td key={r.prediction_id} className="r">{dateLabel(r.created_at)}</td>)}{two && <td />}</tr>
             </tbody>
           </table>
           </div>
@@ -420,12 +420,12 @@ export default function ComparePage({ user, tab, ids, onUpgrade }) {
         </div>
         <div className="seg" role="group" aria-label="What to compare">
           <a className="segl" href="#/compare" aria-current={tab === 'towns' ? 'page' : undefined}>Towns</a>
-          <a className="segl" href="#/compare/saved" aria-current={tab === 'saved' ? 'page' : undefined}>Saved predictions</a>
+          <a className="segl" href="#/compare/saved" aria-current={tab === 'saved' ? 'page' : undefined}>Your flats</a>
         </div>
       </div>
       {!user?.premium ? (
         <div className="gate">
-          <p className="serif" style={{ margin: 0 }}>Comparing towns and saved predictions is part of Premium.</p>
+          <p className="serif" style={{ margin: 0 }}>Comparing towns and your flats is part of Premium.</p>
           <div className="acts" style={{ marginTop: 0 }}>
             <button className="pill dark" onClick={onUpgrade}>See Premium</button>
           </div>

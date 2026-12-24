@@ -10,11 +10,13 @@ import OutlookPage from './components/OutlookPage'
 import AccountPage from './components/AccountPage'
 import { LoginPage, SignupPage, ForgotPage, TermsPage } from './components/AuthPages'
 import SavedPage from './components/SavedPage'
+import PropertiesPage from './components/PropertiesPage'
+import PropertyPage from './components/PropertyPage'
 import ComparePage from './components/ComparePage'
 import PremiumPage from './components/PremiumPage'
 import AdminPage from './components/AdminPage'
 import { Logo } from './components/ui'
-import { getMeta, getMe, logout, createPrediction, getPrediction, savePrediction, downloadReport, initials, titleCase } from './api'
+import { getMeta, getMe, logout, createPrediction, getPrediction, savePrediction, addProperty, downloadReport, initials, titleCase } from './api'
 
 // Routes live in the URL hash (#/predict, #/notes/mrt) so links, reloads and the back button work
 // without server-side routing.
@@ -46,12 +48,12 @@ function useRoute() {
 const TITLES = {
   features: 'Features', pricing: 'Plans and pricing', notes: 'Notes on the method', terms: 'Terms and privacy',
   login: 'Log in', signup: 'Create an account', forgot: 'Reset your password', predict: 'Predict a flat',
-  result: 'Your prediction', outlook: 'Future outlook', saved: 'Saved predictions', compare: 'Compare',
+  result: 'Your prediction', outlook: 'Future outlook', saved: 'Saved predictions', properties: 'My properties', compare: 'Compare',
   premium: 'Premium', account: 'Account', admin: 'Admin',
 }
 
 // Who can open each page. Anything not listed is public.
-const MEMBER_PAGES = ['predict', 'result', 'outlook', 'saved', 'compare', 'premium', 'account', 'admin']
+const MEMBER_PAGES = ['predict', 'result', 'outlook', 'properties', 'saved', 'compare', 'premium', 'account', 'admin']
 const GUEST_ONLY = ['login', 'signup', 'forgot']
 const PUBLIC_PAGES = ['home', 'features', 'pricing', 'terms', 'notes']
 
@@ -67,6 +69,7 @@ const MEMBER_LINKS = [
   ['predict', 'Predict', 'var(--sun)'],
   ['result', 'Your prediction', 'var(--blue)'],
   ['outlook', 'Future outlook', 'var(--coral)'],
+  ['properties', 'My properties', 'var(--mint)'],
   ['saved', 'Saved', 'var(--blush)'],
   ['compare', 'Compare', 'var(--lilac)'],
 ]
@@ -104,6 +107,7 @@ function AccountMenu({ user, page, onLogout }) {
           <p className="menu-who"><b>{user.name}</b><span>{user.email}</span></p>
           <a role="menuitem" href="#/">Dashboard</a>
           <a role="menuitem" href="#/account">Account and profile</a>
+          <a role="menuitem" href="#/properties">My properties</a>
           <a role="menuitem" href="#/saved">Saved predictions</a>
           <a role="menuitem" href="#/premium">{user.plan === 'premium' ? 'Subscription' : 'Get Premium'}</a>
           {user.role === 'admin' && <a role="menuitem" href="#/admin">Admin</a>}
@@ -273,6 +277,16 @@ export default function App() {
       setNotice(e.message)
     }
   }
+  const onKeep = async (purpose) => {
+    try {
+      const p = await addProperty({ prediction_id: result.prediction_id, purpose })
+      setResult((cur) => (cur && cur.prediction_id === result.prediction_id ? { ...cur, property_id: p.property_id } : cur))
+      setNotice('Added to My properties.')
+      go(`properties/${p.property_id}`)
+    } catch (e) {
+      setNotice(e.message)
+    }
+  }
   const onReport = async () => {
     if (!user?.premium) { upgrade(); return }
     try { await downloadReport(result.prediction_id) } catch (e) { setNotice(e.message) }
@@ -344,13 +358,16 @@ export default function App() {
             )}
             {page === 'result' && result && (
               <ResultView result={result} plan={plan} horizon={horizon} setHorizon={setHorizon}
-                onEdit={() => go('predict')} onNew={() => { setForm(null); setPrefill(null); setError(null); go('predict') }} onAddDetails={() => go('predict/details')} onRepredict={() => payload && run(payload, scenario)} onOutlook={() => go(`outlook/${result.prediction_id}`)} onUpgrade={upgrade} onSave={onSave} onReport={onReport} />
+                onEdit={() => go('predict')} onNew={() => { setForm(null); setPrefill(null); setError(null); go('predict') }} onAddDetails={() => go('predict/details')} onRepredict={() => payload && run(payload, scenario)} onOutlook={() => go(`outlook/${result.prediction_id}`)} onUpgrade={upgrade} onSave={onSave} onReport={onReport} onKeep={onKeep} />
             )}
             {page === 'outlook' && (
               <OutlookPage result={result} plan={plan} horizon={horizon} setHorizon={setHorizon} scenario={scenario}
                 setScenario={pickScenario} busy={busy} onStart={() => go('predict')} onUpgrade={upgrade} />
             )}
             {page === 'account' && <AccountPage meta={meta} user={user} onChanged={setUser} onLogout={onLogout} onDeleted={onDeleted} />}
+            {page === 'properties' && (route.id
+              ? <PropertyPage key={route.id} id={route.id} edit={route.extra === 'edit'} meta={meta} plan={plan} onOpen={openSaved} onUpgrade={upgrade} onLeave={(to) => go(to, { replace: true })} />
+              : <PropertiesPage user={user} onCompare={compareSelected} onUpgrade={upgrade} />)}
             {page === 'saved' && <SavedPage user={user} onOpen={openSaved} onCompare={compareSelected} onUpgrade={upgrade} />}
             {page === 'compare' && <ComparePage user={user} meta={meta} tab={route.id === 'saved' ? 'saved' : 'towns'} ids={route.extra ? route.extra.split(',').slice(0, 3) : []} onUpgrade={upgrade} />}
             {page === 'premium' && (

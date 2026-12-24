@@ -754,3 +754,31 @@ main p a:not(.pill):not(.h-link):not(.lock), main .muted a:not(.pill), main .che
 .acts.stack { margin: 18px 0 0; gap: 10px; }
 .tbl.users .open { font-weight: 600; }
 @media (max-width: 900px) { .au-top { grid-template-columns: 1fr; gap: 28px; } }
+
+/* ---------------------------------------------------------------- my properties and offer check */
+.saved.props li { grid-template-columns: 1fr 160px 160px 150px; }
+.pp-name { font-size: 19px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
+.keep-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding: 12px 16px; background: rgba(255,255,255,.6); border-radius: 8px; }
+.kept-addr { font-size: 21px; margin: 0 0 6px; }
+.prop-now { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; margin-top: 30px; }
+.prop-now > * { min-width: 0; }
+.prop-years td { white-space: nowrap; }
+.prop-extras { margin: 0; padding-left: 20px; line-height: 1.7; }
+.prop .acc-sec { max-width: none; }
+.offer h3 { font-size: 17px; font-weight: 600; margin: 26px 0 6px; }
+.offer-form { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; } .offer-form .field { flex: 0 1 300px; }
+.offer-verdict { border-radius: 8px; padding: 20px 24px; margin-top: 24px; } .offer-verdict p { margin: 6px 0 0; max-width: 820px; } .offer-verdict .serif { font-size: 30px; line-height: 1.1; margin: 0; }
+.offer-two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; } .offer-num { font-size: 26px; font-weight: 500; letter-spacing: -.01em; margin: 0 0 4px; }
+.ob { position: relative; margin: 26px 0 6px; padding: 34px 0 26px; }
+.ob-track { position: relative; height: 16px; background: var(--wash); border-radius: 8px; }
+.ob-track i { position: absolute; top: 0; bottom: 0; }
+.ob-range { background: #c9d5ff; border-radius: 8px; } .ob-usual { background: #8ba6ff; } .ob-est { width: 3px; margin-left: -1.5px; background: var(--blue-ink); }
+.ob-ask { position: absolute; top: 0; height: 56px; border-left: 2.5px solid #000; z-index: 1; } .ob-ask span { position: absolute; top: 0; left: 0; transform: translateX(-50%); background: #000; color: #fff; font-size: 13px; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.ob-ends { position: relative; height: 20px; font-size: 13px; color: var(--ink2); } .ob-ends span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+.offer-tbl td { font-variant-numeric: tabular-nums; }
+.dash-saved .ds-link { display: flex; flex-direction: column; text-decoration: none; color: inherit; } .dash-saved .ds-link:hover b { text-decoration: underline; }
+@media (max-width: 1000px) { .prop-now, .offer-two { grid-template-columns: minmax(0, 1fr); gap: 20px; } .offer-two { gap: 0; } .saved.props li { grid-template-columns: 1fr 1fr; } .saved.props .sv-main { grid-column: 1 / -1; } .saved.props .sv-act { justify-content: flex-start; } }
+@media (max-width: 1280px) { .nl { padding: 8px 9px; font-size: 14px; } .links { gap: 0; } }
+.ob-ends .lo { transform: translateX(-100%); } .ob-ends .hi { transform: none; }
+@media (max-width: 640px) { .ob-ends .lo, .ob-ends .hi { display: none; } }
+.prop .muted { margin-bottom: 14px; } .prop .okmsg { margin-top: 18px; } .prop .tbl + .fine, .prop .tbl-scroll + .fine { margin-top: 12px; }

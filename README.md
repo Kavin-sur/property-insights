@@ -12,8 +12,8 @@ population, new housing supply and property cooling measures. The data and model
 | User | Can |
 |---|---|
 | Unregistered user (visitor) | Read the landing page, features and pricing, how it works and the method notes; see one fixed example flat; create an account (email verified first); log in; reset a forgotten password. Cannot enter an address or make a prediction |
-| Registered user (Free) | Everything a visitor can, plus: dashboard from their profile; enter an address; extra property details; today's estimate with its range and factors; 1 and 3-year predictions (baseline); future outlook (baseline); save, label, reopen and remove predictions; edit profile, change password, delete account; upgrade |
-| Premium user | Everything a Registered user can, plus: 5 and 10-year predictions; every economic scenario; the market part split by driver; comparisons of towns and of saved predictions; PDF report; cancel or resume the plan |
+| Registered user (Free) | Everything a visitor can, plus: dashboard from their profile; enter an address; extra property details; today's estimate with its range and factors; 1 and 3-year predictions (baseline); future outlook (baseline); save, label, reopen and remove predictions; keep owned or considered flats and predict them again; check an asking price; edit profile, change password, delete account; upgrade |
+| Premium user | Everything a Registered user can, plus: 5 and 10-year predictions; every economic scenario; the market part split by driver; comparisons of towns, saved predictions and kept flats; PDF report; cancel or resume the plan |
 | Administrator | Manage user accounts: open any user, edit their name, email and profile, change plan, role or status, send a password reset, sign them out or delete the account; add, edit and retire property detail categories; view site analytics and the admin log; view the automatic update record (read-only). Admins can use every Premium feature to support users. Admins do **not** train or publish models |
 | Automated system | Each month: download new resale sales and the price index, retrain, test against the live model, publish only if as good or better, and record the run |
 
@@ -36,8 +36,10 @@ the interface only reflects it.
 | Dynamic form | Address or 6-digit postal code lookup. Flat types not in the block are turned off, storey ranges stop at the block's highest recorded floor, floor area is limited to the block's range for that flat type (±10%), and flat models come from the block |
 | Validation | Repeated on the server: `flat_type_not_in_block`, `storey_above_block`, `floor_area_out_of_range`, `invalid_flat_model`, `unknown_detail`, `invalid_detail`, `premium_required` |
 | Saved predictions | Every prediction belongs to the account that made it. Saving adds a bookmark (optional label); reopening shows the exact saved figures; removing deletes only the bookmark. A Free prediction gains the Premium details after upgrading (same model) |
+| My properties | Keeps up to 20 flats as "I own it" or "I'm considering it". The details can be edited after a renovation (the address stays fixed) and the flat predicted again; every earlier result stays listed with the change and what caused it |
+| Offer check | For a flat's asking price: how far it is from the estimate, the usual selling range (estimate ± the model's tested error), the budget from the profile, when the predicted value could cover the price plus Buyer's Stamp Duty, and the money needed if HDB values the flat at the price, the estimate or the low end of the range. A guide, not a valuation |
 | Premium subscription | Plans page with a simulated payment (succeed, decline or service error; nothing is charged) and an idempotency key so a retry cannot pay twice. Premium renews every 30 days with a new simulated payment. Cancelling keeps it to the end of the paid period; it can be resumed before then without paying again |
-| Comparison (Premium) | Two or three towns by flat type, or two or three saved predictions side by side |
+| Comparison (Premium) | Two or three towns by flat type, or two or three saved predictions or kept flats side by side |
 | Summary report (Premium) | One-page PDF of a prediction, including extra details |
 | Account | Edit profile and name, change password, delete account (password needed; personal data and predictions are removed) |
 | Forgotten password | Emailed 6-digit code; a reset signs out every device and sends a "password changed" email |
@@ -59,7 +61,8 @@ the interface only reflects it.
 
 Prices, prediction years, budget bands, the example flat and the source link are in `backend/app/settings.py`. These can also
 be set as environment variables: `PREMIUM_PRICE_SGD`, `PREMIUM_PERIOD_DAYS`, `EXAMPLE_ADDRESS`, `EXAMPLE_FLAT_TYPE`,
-`EXAMPLE_FLOOR_AREA`, `EXAMPLE_STOREYS`, `EXAMPLE_BLOCK`, `SOURCE_URL`. The pages read them, and every accuracy figure, from
+`EXAMPLE_FLOOR_AREA`, `EXAMPLE_STOREYS`, `EXAMPLE_BLOCK`, `SOURCE_URL`. The stamp duty bands and loan limit used by the
+offer check are there too, with links to IRAS and HDB; update them if the rules change. The pages read them, and every accuracy figure, from
 `/api/meta`. Economic scenarios are in `data/raw/economic/scenarios.json`; extra property details are edited by admins.
 
 ## Security
@@ -146,7 +149,7 @@ pip install -r requirements.txt
 python pipeline/prepare_data.py
 python pipeline/train.py
 python pipeline/train_outlook.py
-pytest -q                                               # 72 tests
+pytest -q                                               # 78 tests
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-pass-1 uvicorn app.main:app --port 8000
                                                         # open http://localhost:8000 (API docs: /docs)
 
@@ -197,8 +200,10 @@ full design.
 | Signed in | POST, GET | `/api/predictions`, `/api/predictions/{id}` | Predict (`property_type`, `address`, `flat_type`, `floor_area_sqm`, `storey_range`, optional `flat_model`, `scenario`, `details`); read back your own |
 | Signed in | PUT, POST | `/api/account/profile`, `/api/account/password`, `/api/account/delete` | Profile; change password; delete account |
 | Signed in | POST, GET, PATCH, DELETE | `/api/saved`, `/api/saved/{id}` | Bookmarks |
+| Signed in | GET, POST, PATCH, DELETE | `/api/properties`, `/api/properties/{id}` | Kept flats, with the offer check when an asking price is set |
+| Signed in | POST | `/api/properties/{id}/predict` | Predict a kept flat again, with or without changed details |
 | Signed in | POST, GET | `/api/subscription`, `/api/subscription/cancel`, `/api/subscription/resume`, `/api/subscription/payments` | Simulated payment, cancellation, resuming, history |
-| Premium | GET | `/api/predictions/{id}/report.pdf`, `/api/towns`, `/api/compare/towns`, `/api/compare/saved` | Report and comparisons |
+| Premium | GET | `/api/predictions/{id}/report.pdf`, `/api/towns`, `/api/compare/towns`, `/api/compare/saved`, `/api/compare/flats` | Report and comparisons |
 | Admin | GET, PATCH | `/api/admin/overview`, `/api/admin/users`, `/api/admin/users/{id}` | Overview and accounts |
 | Admin | GET, PUT | `/api/admin/users/{id}` | One user: read everything, edit name, email and profile |
 | Admin | POST | `/api/admin/users/{id}/password-reset`, `/sign-out`, `/delete` | Support actions on one user |
@@ -239,15 +244,16 @@ Validation problems return `{code, message, field, suggestions}` so the form can
 ```
 backend/
   app/        main.py (routes), estimator.py (valuation, block limits, future prices), outlook.py (market model),
-              features.py, store.py (predictions, saved), accounts.py (sign-up, verification, sessions, profiles,
+              features.py, store.py (predictions, saved), properties.py (kept flats, offer check), accounts.py (sign-up, verification, sessions, profiles,
               plans, audit), mailer.py (email), details.py (extra property details), dashboard.py,
               updater.py (monthly automatic update), insights.py (town comparison), report.py (PDF report), schemas.py
   pipeline/   prepare_data.py, train.py, train_outlook.py, build_mrt_stations.py (optional: refreshes the station list)
   data/raw/   transaction, location, economic and postal code data
   tests/      test_api.py (visitor limits, predictions), test_accounts.py (sign-up, login, reset, profile, saving,
-              payments, Premium), test_dashboard_details.py, test_admin_updates.py (admin, automatic update)
+              payments, Premium), test_dashboard_details.py, test_admin_updates.py (admin, automatic update),
+              test_properties.py (kept flats, offer check)
 frontend/     React (Vite); src/components: Home, Notes, PredictForm, AddressInput, ResultView, OutlookPage, AccountPage,
-              SavedPage, ComparePage, PremiumPage, AdminPage, art (illustrations drawn from model output), ui, Footer;
+              SavedPage, PropertiesPage, PropertyPage, OfferCheck, ComparePage, PremiumPage, AdminPage, AdminUser, art (illustrations drawn from model output), ui, Footer;
               src/notes.js holds the three method notes
 ```
 
